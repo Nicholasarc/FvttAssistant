@@ -13,7 +13,7 @@
 | `release\fvtt-assistant-v<version>.zip` | 本地构建产物 | **不入库**（`.gitignore`）；需要分发包时跑 `build.ps1` 生成；也可用 GitHub Releases 附上。 |
 | `.fvtt-assistant.json`、`.fvtt-assistant\`、`.tmp\`、`运维\battles\`、`<stateDir>\pl\` | 运行状态 | **不入库**、不放凭据/真实服务器地址/对局记录。 |
 
-> 作者本机的运行环境里，这 14 个 skill 还会安装/挂载到 `<工作区>\.agents\skills\fvtt-*`（四个用户级目录以 junction 指向它）。本仓库 `skills\` 是协作源码；把仓库版本带到本机运行环境：`pwsh -File install.ps1 -SkillsDir <工作区>\.agents\skills -SkipConfig`（或同步对应目录后重打本地包）。**不要在仓库里提交**工作区的 `.fvtt-assistant.json`（含真实 targetUrl）、`.tmp`、回执/推荐状态。
+> **源与运行时是分开的**：本仓库 `skills\` 是唯一开发源（git 跟踪）。运行 agent 时读的是**安装副本**——在作者本机为 `D:\DND\5E\.agents\skills\fvtt-*`（四个用户级目录的用户级 junction 指向它；DSH 的 skill Base directory 也是这里，不是仓库）。不要直接改运行副本；流程是：改仓库 `skills\` → 跑仓库测试 → `pwsh -File D:\FvttAssistant\install.ps1 -SkillsDir D:\DND\5E\.agents\skills -SkipConfig`（`install.ps1` 会**整体替换**同名 skill 目录，避免嵌套/残留）→ 运行会话读到新版本。本机长期 clone 在 `D:\FvttAssistant`。**不要在仓库里提交**工作区的 `.fvtt-assistant.json`（含真实 targetUrl）、`.tmp`、回执/推荐状态或 `release\` 产物。
 >
 > `build.ps1` 同时兼容作者工作区的布局：若脚本位于 `<工作区>\dist\fvtt-assistant\` 且 `<工作区>\.agents\skills\fvtt-pl-mode\SKILL.md` 存在，则用工作区模式（源 = `.agents\skills`，镜像到 `dist\fvtt-assistant\skills\`，zip 生成到 `dist\`）。本仓库 clone 里没有 `.agents\skills`，自动走上面的仓库模式。
 
