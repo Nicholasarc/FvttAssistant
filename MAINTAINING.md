@@ -11,6 +11,7 @@
 | `release.ps1` | **发布脚本（v0.4.3）** | 一条命令完成发布：校验版本/README/tag → 离线回归 → `build.ps1` → `git add`/commit `Release v<version>`/annotated tag → `git push` main+tag → `install.ps1` 更新 `D:\DND\5E\.agents\skills` → 校验安装副本哈希。`-DryRun` 看计划；`-SkipTests` / `-NoPush` 用于本地调试；`-InstallSkillsDir` 可换运行环境。**这是更新 DND 目录 skill 的唯一时机。** |
 | `README.md`、`ONBOARDING.md`、`PL-MODE.md`、`MAINTAINING.md`、`DEPENDENCIES.md`、`manifest.json`、`config.example.json`、`install.ps1`、`onboard.ps1`、`check.ps1`、`build.ps1` | 包根文档/入口 | 直接在这里改。 |
 | `tests\pl-mode-selftest\` | **PL 模式离线回归（canonical）** | `run-tests.ps1` + `fake-cli.js/.ps1` + `fixture.json` + `ws\.fvtt-assistant.json`。不联网、不开浏览器、不写真实世界。 |
+| `tests\dm-session-selftest\` | **DM 会话/战斗与语法离线回归** | `session.test.cjs`（Node 模拟 Foundry 测 `session.js` 与 `fvtt-battle-state.ps1` 测距）+ `run-tests.ps1`（全仓库 `.ps1` AST 语法检查 + PL JS async 语法检查 + mock CLI 测 `fvtt-session.ps1`/`fvtt-combat-runner.ps1`）。 |
 | `release\fvtt-assistant-v<version>.zip` | 本地构建产物 | **不入库**（`.gitignore`）；需要分发包时跑 `build.ps1` 生成；也可用 GitHub Releases 附上。 |
 | `.fvtt-assistant.json`、`.fvtt-assistant\`、`.tmp\`、`运维\battles\`、`<stateDir>\pl\` | 运行状态 | **不入库**、不放凭据/真实服务器地址/对局记录。 |
 
@@ -49,9 +50,10 @@ pwsh -NoProfile -File build.ps1 -CheckOnly   # 只校验，不写；exit 1 = man
 
 | 命令 | 作用 | 现状 |
 |---|---|---|
-| `pwsh -NoProfile -File tests\pl-mode-selftest\run-tests.ps1` | PL 模式离线端到端回归：假 `arcanedesk-cli`（`fake-cli.ps1`）+ Node `vm` 模拟 Foundry 页面对象（`game`/`canvas`/`foundry.utils`/Actor/Item 的 `update`/`turn-context`/`battle-context`/`execute-turn`） | v0.4.1/0.4.2：**36 passed / 0 failed**（权限语义、任意字段写入、预演/回读、监听、推荐校验、确认闸门、stale/expired/indeterminate、重复执行、mode 不互斥、`fvtt-mode.ps1`） |
+| `pwsh -NoProfile -File tests\pl-mode-selftest\run-tests.ps1` | PL 模式离线端到端回归：假 `arcanedesk-cli`（`fake-cli.ps1`）+ Node `vm` 模拟 Foundry 页面对象 | v0.4.4：覆盖权限语义、任意字段/合成棋子、对象/数组展示、dnd5e 5.x `itemUses`/距离、多 op 部分执行 `indeterminate`、watch 未就绪保护、监听/推荐/确认闸门/stale/expired/mode 不互斥、`fvtt-mode.ps1` |
+| `node tests\dm-session-selftest\session.test.cjs` | DM 会话/观察器/Guard 与 `fvtt-battle-state.ps1` 测距的 Node 离线回归 | v0.4.4：覆盖 23 人 22/253 次测距、链接原卡 Start 与 `-RequireUnlinked`、链接原卡 `updateActor` 采样、飞行/高度/Dash Guard、0HP 玩家死亡豁免暂停、Audit/Watch/Collect/Stop/Finish/Reset |
+| `pwsh -NoProfile -File tests\dm-session-selftest\run-tests.ps1` | 全仓库 `.ps1` AST 语法检查 + PL JS async 语法检查 + `fvtt-session.ps1` / `fvtt-combat-runner.ps1` mock CLI 回归 | v0.4.4：已接入 `release.ps1` 发布门禁 |
 | `pwsh -NoProfile -File build.ps1 -CheckOnly` | manifest / skills 校验 | 应 exit 0 |
-| 语法检查 | `.ps1` 用 `[System.Management.Automation.Language.Parser]::ParseFile(path,[ref]$t,[ref]$e)`；JS 是 `async function(arg)` 函数体（`skills\fvtt-pl-mode\scripts\js\*.js`），用 `new (Object.getPrototypeOf(async function(){}).constructor)('arg', src)` 检查（直接 `node --check` 会因顶层 `return` 报错） | 改完脚本后跑一次 |
 
 **没有自动测试的部分**（诚实记录）：GM/副 DM 的一堆脚本（`fvtt-combat-dm`、`fvtt-deputy-dm`、`fvtt-ledger`、`fvtt-effect`、`fvtt-encounter-design`、`fvtt-actor-create` 等）没有离线回归 harness，只有作者本地的历史实测记录；改共享底层（`deputy-common.ps1`、`fvtt-onboarding\scripts\fvtt-check.ps1` / `fvtt-onboard.ps1` / `fvtt-mode.ps1`）时至少跑上面的 PL harness（其中的 T28 会 dot-source `deputy-common.ps1`）。
 **没有真实 Foundry 回归**：本机 9333 调试端口常常没开；不要为了测试自行启动 Chrome（PL 身份下明确禁止）。真实环境相关结论保留「未实测」标注。
@@ -59,10 +61,11 @@ pwsh -NoProfile -File build.ps1 -CheckOnly   # 只校验，不写；exit 1 = man
 ## 4. 当前关键设计（优化时别无意改掉）
 
 - **身份每次会话启动先问**：DM（默认）/ PL。`skills\fvtt-onboarding\scripts\fvtt-mode.ps1 -Mode dm|pl` 写 `.fvtt-assistant.json` 的 `mode`（dm→`gm`、pl→`pl`），保留其它字段；`onboard.ps1` 交互时也会先问。规则同时写在 `fvtt-onboarding/SKILL.md`、`fvtt-arcanedesk-local/SKILL.md`、`fvtt-pl-mode/SKILL.md`（作者工作区的 `AGENTS.md` 也有）——改措辞时同步。
-- **`mode` 只是身份标记，不是脚本互斥墙**（2026-12-19 用户明确要求「权限天然受 Foundry 权限钳制，不用太过紧张越权」）：
-  - `fvtt-pl-mode` 的脚本不要求 `mode=pl`，不拒绝 GM 账号（`Get-PlIdentity` 只查 ready）；`watch.js`/`live.js`/`actor.js`/`status.js` 输出 `isGM`/`gm=yes|no`；`deputy-common.ps1` 不再因 `mode=pl` 抛错。
-  - 仍看 `mode` 的只有：`fvtt-launch-chrome.ps1`（`mode=pl` 拒绝启动新窗口——用户要求 PL 不另开窗口）、`fvtt-onboard.ps1`（`-Mode`/config 决定是否启动 Chrome；PL 不启动）、`fvtt-check.ps1`（`mode=pl` 用 `--no-gm` 只读分支；GM 账号只 WARN 不 FAIL）。
-- **权限交给 Foundry**：`fvtt-pl-actor.ps1` 无字段白名单；只对 `isOwner` 的 Actor/Item 操作（GM 天然拥有全部）；任意路径由 Foundry 校验；仍保留预演→确认→`-Apply`→回读→本地回执（`PL_SET-UNVERIFIED` 表示回读不一致）；比较用规范化（键排序/数字归一）。
+- **严格模式隔离与防越权/防超游（v0.4.4 真机实测后加固）**：Foundry 客户端会把 `permission=0` 敌方完整数据与 `hidden=true` 棋子同步到浏览器内存，且允许玩家改自己卡的任意数值，因此绝不能只靠 Foundry 账号权限：
+  - `mode=pl` 与 GM/副 DM 脚本硬互斥：`deputy-common.ps1` 在 `mode=pl` 时抛 `PL_MODE_BLOCKED`；`fvtt-pl-common.ps1` 要求 `mode=pl`；所有 PL 页面端 JS 强制拒绝 GM 账号（`PL_REQUIRES_NON_GM`）；`fvtt-check.ps1` PL 分支对 GM 账号判 FAIL。
+  - 读取防超游：`status.js`/`live.js`/`watch.js`/`actor.js` 过滤 `hidden===true`，对 `!isOwner && permission < 2` 单位绝不返回精确 HP/AC，仅在 `displayBars=30/50` 时返回粗略百分比 `barPct`。
+  - 写入白名单：`fvtt-pl-actor.ps1` 与 `actor.js` 双重限制写操作仅允许 16 个叙事/外貌文本字段及物品 `system.description.value`（`PL_FIELD_NOT_ALLOWED`），仍保留预演→确认→`-Apply`→回读→本地回执。
+  - PL 浏览器与持续监听：`fvtt-launch-chrome.ps1` 支持为 PL 启动独立 `chrome-profile-pl` 调试窗口（不碰日常浏览器）；`fvtt-pl-watch.ps1` 支持 `-SkipTurnKey` 在给完推荐后即挂后台监听下一轮。
 - **默认不自动执行**：`fvtt-pl-recommend.ps1` 只登记（`<stateDir>\pl\recommendations\r-*.json`）；`fvtt-pl-execute.ps1` 不带 `-Confirm` 只预检（exit 3）；用户说「执行 A」才 `-Confirm`；`execute-turn --no-gm`、`advance=false`，不自动过回合、不写账本。
 - **执行状态机**：推荐 `status`：`issued → executing → executed | failed | indeterminate`；回合变 → `stale`；过期 → `expired`。`indeterminate/partial/超时` 必须停、**禁止重放**；同一推荐只能执行一次（`CONSUMED`）。
 - **CLI 门禁事实（arcanedesk-cli 0.3.1，读源码核对）**：`--no-gm` 只被 `wait-ready`/`activity-ui-click`/`battle-context`/`turn-context`/`execute-turn`（及 generic 的 `world-info`/`scene-snapshot`/`combat-snapshot`/`next-turn`）接受；`debug-eval` 不强制 GM；`doctor`/`actor-*`/`use-action`/`apply-token-state` 等仍要求 GM，所以 PL 脚本改用 `debug-eval` + 上面几个 `--no-gm` 命令。`execute-turn` 返回状态只有 `completed`/`partial`/`indeterminate`/`rejected`；`advance:true` 才会调 `combat.nextTurn()`。
@@ -82,7 +85,7 @@ pwsh -NoProfile -File build.ps1 -CheckOnly   # 只校验，不写；exit 1 = man
 
 ## 6. 已知未验证 / 后续可优化
 
-- 真实世界未实测：PL 的 `debug-eval` 在真实非 GM 会话、`turn-context/battle-context/execute-turn --no-gm` 的真实可用性（来自 CLI 0.3.1 源码 + 离线测试，不是真机）；对非自己拥有目标扣血的权限/是否留给 GM；玩家侧弹窗/配置；真实 dnd5e 5.3.3 各字段更新行为（`PL_SET-UNVERIFIED` 会暴露差异）。
+- 真实世界实测进展（v0.4.4）：PL 模式已在真实 Foundry 13.351 / dnd5e 5.3.3 / Midi-QOL 13.0.63 非 GM 玩家账号上全链路跑通（专用 PL 窗口、体检、状态/防超游遮罩、`itemUses`/`PL DIST`、写数值拦截、推荐/过期拦截、`execute-turn --no-gm` 实扣法术位、`-SkipTurnKey` 跨轮唤醒、`PL_ENDED` 退出）。DM 侧 `fvtt-session.ps1` 的 `Start`/`Watch`/`Finish`/`Reset` 与 `PL_ON_DECK` 多人团战钩子仍待更多真机对局验证。
 - 无 CI（可加 GitHub Actions 跑 `build.ps1 -CheckOnly` + `tests\pl-mode-selftest\run-tests.ps1`）；GM/副 DM 侧缺自动回归。
 - 下一步候选：把 `deputy-lib.js` 等纯逻辑也做 Node 离线测试；给 `fvtt-mode.ps1`/onboarding 加启动 smoke；`build.ps1` 自动更新 `manifest.built`；README 链接校验。
 - 任何新实测/踩坑请写进对应 `SKILL.md` 的「未验证 / 边界」，或建 `docs/` 记录（不要把带真实世界信息的记录直接提交到公开仓库；本仓库当前为 private，但保持可脱敏的良好习惯）。

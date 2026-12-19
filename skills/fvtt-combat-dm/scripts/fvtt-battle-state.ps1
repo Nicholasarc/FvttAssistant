@@ -1,7 +1,7 @@
-#requires -Version 7
+﻿#requires -Version 7
 <#
-  只读战况快照（紧凑摘要版）。一次 debug-eval + 一次 turn-context。
-  用法: pwsh -File .\fvtt-battle-state.ps1 [-TagsFile ...] [-ListActions] [-Full]
+  只读战况快照（紧凑摘要版）。默认仅测当前行动者到存活目标的距离；-AllDistances/-Full 测全量上三角距离；-Quick 跳过 turn-context。
+  用法: pwsh -File .\fvtt-battle-state.ps1 [-TagsFile ...] [-ListActions] [-Full] [-AllDistances] [-Quick]
   输出（约 0.5–1 KB）：
     BATTLE <id> R<round> i<index> started=<bool> turn=<name>(<tokenId>)
     <TAG> hp=<v>/<max>[+<temp>] ac=<v> (<col>,<row>) init=<n> [cond,...]
@@ -10,7 +10,7 @@
   - 默认不打印 token id（用 TAG）、px、defeated、availableActionIds 明细 → 省上下文。
   - -Full：每行附加 name/px/defeated/id；-ListActions：附加当前行动者 availableActionIds 全量。
 #>
-param([string]$TagsFile = '', [switch]$ListActions, [switch]$Full)
+param([string]$TagsFile = '', [switch]$ListActions, [switch]$Full, [switch]$AllDistances, [switch]$Quick)
 $ErrorActionPreference = 'Stop'
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}
 $OutputEncoding = [Text.Encoding]::UTF8
@@ -32,9 +32,11 @@ function Convert-CliJson([string]$raw) {
 
 $js = @'
 const c = game.combat;
+if (!c?.active) return { battleId: null };
+if (c.scene?.id && canvas.scene?.id && c.scene.id !== canvas.scene.id) throw Error('WRONG_SCENE');
 const gs = canvas.grid.size;
-const cIds = c ? new Set((c.combatants?.contents ?? []).filter(cb => cb.tokenId).map(cb => cb.tokenId)) : null;
-const toks = Array.from(canvas.tokens.placeables).filter(t => t.actor && (!cIds || !cIds.size || cIds.has(t.id))).map(t => {
+const cIds = new Set((c.combatants?.contents ?? []).filter(cb => cb.tokenId).map(cb => cb.tokenId));
+const toks = Array.from(canvas.tokens.placeables).filter(t => t.actor && cIds.has(t.id)).map(t => {
   const hp = t.actor.system.attributes.hp || {};
   const ac = t.actor.system.attributes.ac || {};
   const doc = t.document;
@@ -46,11 +48,22 @@ const toks = Array.from(canvas.tokens.placeables).filter(t => t.actor && (!cIds 
     defeated: t.document.combatant?.defeated ?? null,
     initiative: t.document.combatant?.initiative ?? null };
 });
-const dist = {};
-for (const a of toks) { dist[a.id] = {}; for (const b of toks) { if (a.id !== b.id) dist[a.id][b.id] = canvas.grid.measurePath([{ x: a.cx, y: a.cy }, { x: b.cx, y: b.cy }]).distance; } }
+const dist = [];
+const full = __ALL__;
+const actor = c.combatant?.tokenId;
+function measure(a, b) {
+  dist.push([a.id, b.id, canvas.grid.measurePath([{ x: a.cx, y: a.cy }, { x: b.cx, y: b.cy }]).distance]);
+}
+if (full) {
+  for (let i = 0; i < toks.length; i++) for (let j = i + 1; j < toks.length; j++) measure(toks[i], toks[j]);
+} else {
+  const a = toks.find(t => t.id === actor);
+  if (a) for (const b of toks) if (b !== a && !b.defeated && b.hp > 0) measure(a, b);
+}
 return { battleId: c?.id ?? null, round: c?.round ?? null, index: c?.turn ?? null, started: !!c?.started,
   active: c?.combatant ? { tokenId: c.combatant.tokenId, name: c.combatant.name } : null, tokens: toks, dist: dist };
 '@
+$js = $js.Replace('__ALL__', ([bool]($Full -or $AllDistances)).ToString().ToLowerInvariant())
 $raw = & arcanedesk-cli @common debug-eval --script $js 2>&1 | Out-String
 $parsed = Convert-CliJson $raw
 if (-not $parsed.ok) { Write-Output "ERR debug-eval: $($parsed.error.message)"; exit 1 }
@@ -71,22 +84,15 @@ foreach ($t in $toks) {
   Write-Output $line
 }
 
-$pairTexts = @()
-for ($aIdx = 0; $aIdx -lt $toks.Count; $aIdx++) {
-  for ($bIdx = $aIdx + 1; $bIdx -lt $toks.Count; $bIdx++) {
-    $ta = $toks[$aIdx]; $tb = $toks[$bIdx]
-    $dv = $null
-    $p1 = $d.dist.PSObject.Properties[$ta.id]
-    if ($p1) { $p2 = $p1.Value.PSObject.Properties[$tb.id]; if ($p2) { $dv = $p2.Value } }
-    $pairTexts += ("{0}-{1}={2}" -f (Get-Label $ta.id), (Get-Label $tb.id), $dv)
-  }
-}
+$pairTexts = @(foreach ($pair in @($d.dist)) { "{0}-{1}={2}" -f (Get-Label $pair[0]), (Get-Label $pair[1]), $pair[2] })
 Write-Output ("DIST " + ($pairTexts -join ' '))
 
+if ($Quick -and -not $ListActions) { exit 0 }
 $tcRaw = & arcanedesk-cli @common turn-context 2>&1 | Out-String
 try {
   $tc = Convert-CliJson $tcRaw
   $st = if ($tc.PSObject.Properties.Name -contains 'ok') { $tc.data } else { $tc }
+  if ($st.battleId -cne $d.battleId -or ($actId -and $st.turn.tokenId -cne $actId)) { throw 'REFRESH_TURN' }
   if ($st.actor) {
     $res = @()
     if ($st.actor.resources) { foreach ($pp in $st.actor.resources.PSObject.Properties) { if ([double]$pp.Value -ne 0) { $res += ("{0}={1}" -f $pp.Name, $pp.Value) } } }
@@ -95,5 +101,5 @@ try {
     Write-Output ("ACTOR {0} hp={1} conc={2} res=[{3}] cond=[{4}] nActions={5}" -f (Get-Label $st.turn.tokenId), $st.actor.hp.value, $conc, ($res -join ','), $cond2, @($st.actor.availableActionIds).Count)
     if ($ListActions) { Write-Output ("ACTIONS " + (@($st.actor.availableActionIds) -join ',')) }
   } else { Write-Output 'NO_ACTIVE_COMBAT' }
-} catch { }
+} catch { throw }
 

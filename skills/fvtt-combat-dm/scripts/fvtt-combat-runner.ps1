@@ -1,4 +1,4 @@
-#requires -Version 7
+﻿#requires -Version 7
 <#
   FVTT 战斗回合批处理 v2（Arcanedesk CLI + debug-eval 移动）
   用法:
@@ -26,7 +26,9 @@
 param(
   [Parameter(Mandatory = $true)][string]$PlanFile,
   [switch]$DryRun,
-  [string]$TagsFile = ''
+  [string]$TagsFile = '',
+  [switch]$SkipGuard,
+  [switch]$IgnoreDialogs
 )
 $ErrorActionPreference = 'Stop'
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}
@@ -65,23 +67,23 @@ $script:DeputyWithLib = $true
 function Add-DeputyLedgerSpend([string]$TokenId, [string]$Kind, [double]$Amount, [string]$Label, [string]$Detail) {
   if (-not (Get-Command Invoke-DeputyJs -ErrorAction SilentlyContinue)) { return $false }
   try {
-    $argObj = @{ tokenId = $TokenId; kind = $Kind; amount = $Amount; label = $Label; detail = $Detail }
+    $argObj = @{ battle = $battleId; tokenId = $TokenId; kind = $Kind; amount = $Amount; label = $Label; detail = $Detail }
     $js = @'
-const c = D.combatOrThrow("");
-const l = await D.load(c);
+const c = D.combatOrThrow(arg.battle);
+const l = await D.load(c, { noSave: true });
+D.autoRefresh(l, c);
 const e = l.combatants[arg.tokenId];
 if (!e) return { skipped: true };
-const res = D.spend(l, arg.tokenId, arg.kind, arg.amount, false);
+const res = D.spend(l, arg.tokenId, arg.kind, arg.amount, true);
 D.ev(l, { kind: arg.kind, tokenId: arg.tokenId, name: e.name, label: arg.label, detail: arg.detail, cost: arg.kind, costAmount: arg.amount, after: res });
 await D.save(c, l);
 return { ok: true, used: res.used, max: res.max };
 '@
     $r = Invoke-DeputyJs ("arg = " + ($argObj | ConvertTo-Json -Depth 6 -Compress) + ";`n" + $js)
-    if ($r.skipped) { Write-Output ("LEDGER SKIP[{0}]: not in ledger" -f (Get-Label $TokenId)); return $false }
+    if ($r.skipped) { throw 'Missing ledger entry' }
     return $true
   } catch {
-    Write-Output ("LEDGER WARN[{0}]: {1}" -f (Get-Label $TokenId), $_.Exception.Message)
-    return $false
+    throw "LEDGER_FAILED after dispatch. Read back before resuming. $_"
   }
 }
 
@@ -130,8 +132,9 @@ return { ok: true, flag: "disengaged" };
 
 $postJsTemplate = @'
 const floor = __FLOOR__;
+const source = "__SOURCE__";
 const c = game.combat;
-const msgs = game.messages.contents.filter(m => m.timestamp >= floor && m.flags?.["midi-qol"]?.messageType === "attack").map(m => {
+const msgs = game.messages.contents.filter(m => m.timestamp >= floor && m.speaker?.token === source && m.flags?.["midi-qol"]?.messageType === "attack").map(m => {
   const f = m.flags["midi-qol"];
   return {
     id: m.id,
@@ -143,7 +146,7 @@ const msgs = game.messages.contents.filter(m => m.timestamp >= floor && m.flags?
   };
 });
 const hps = {};
-for (const t of canvas.scene.tokens.contents) {
+for (const t of (c?.combatants?.contents ?? []).map(x => x.token).filter(Boolean)) {
   if (!t.actor) continue;
   const hp = t.actor.system.attributes.hp || {};
   hps[t.id] = { name: t.name, hp: hp.value, max: hp.max, temp: hp.temp || 0 };
@@ -164,6 +167,51 @@ $plan = Get-Content -Raw -LiteralPath $resolved | ConvertFrom-Json
 $battleId = [string]$plan.battleId
 $steps = @($plan.steps)
 if (-not $steps -or $steps.Count -eq 0) { Write-Output 'PLAN_EMPTY'; exit 2 }
+
+if ($battleId -cnotmatch '^[A-Za-z0-9_-]+$') { throw 'INVALID_BATTLE_ID' }
+foreach ($s in $steps) {
+  if (-not $s.tokenId -or $s.tokenId -cnotmatch '^[A-Za-z0-9_-]+$' -or -not $s.ops) { throw 'INVALID_STEP' }
+  foreach ($o in @($s.ops)) {
+    if (@($o.PSObject.Properties.Name | Where-Object { $_ -in 'move', 'bonus', 'actionId', 'actions' }).Count -ne 1) { throw 'INVALID_OP' }
+    if ($null -ne $o.move -and (@($o.move).Count -ne 2 -or @($o.move | Where-Object { $_ -isnot [long] -and $_ -isnot [int] }).Count)) { throw 'INVALID_MOVE' }
+    if ($o.bonus -and $o.bonus -ne 'disengage') { throw 'INVALID_BONUS' }
+    if ($null -ne $o.costAmount -and [double]$o.costAmount -le 0) { throw 'INVALID_COST' }
+    foreach ($a in @(if ($o.actions) { $o.actions } elseif ($o.actionId) { $o })) {
+      if (-not $a.actionId) { throw 'MISSING_ACTION' }
+      foreach ($id in @($a.targetTokenIds)) { if ($id -cnotmatch '^[A-Za-z0-9_-]+$') { throw 'INVALID_TARGET' } }
+    }
+  }
+}
+$guardBody = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'session.js') -Raw
+function Confirm-TurnState($op, [string]$phase) {
+  if ($SkipGuard -and $phase -ne 'skip') { return }
+  $targets = @(foreach ($a in @($op) + @($op.actions)) { if ($a) { foreach ($id in @($a.targetTokenIds)) { if ($id) { $id } } } })
+  $g = @{
+    mode           = 'Guard'
+    battle         = $battleId
+    round          = $turn.round
+    turn           = $turn.index
+    token          = $tid
+    move           = if ($op) { $op.move } else { $null }
+    targets        = $targets
+    used           = $movementUsed
+    phase          = $phase
+    cost           = if ($op -and $op.bonus) { 'bonus' } elseif ($op) { $op.cost } else { $null }
+    amount         = if ($op) { $op.costAmount } else { $null }
+    forceMove      = [bool]($op -and $op.forceMove)
+    forceCost      = [bool]($op -and $op.forceCost)
+    allowNonSquare = [bool]($op -and $op.allowNonSquare)
+    ignoreDialogs  = [bool]$IgnoreDialogs
+  }
+  $prevWithLib = $script:DeputyWithLib
+  $script:DeputyWithLib = $false
+  try {
+    $guard = Invoke-DeputyJs ($guardBody + "`nreturn await session(" + ($g | ConvertTo-Json -Depth 10 -Compress) + ");")
+  } finally {
+    $script:DeputyWithLib = $prevWithLib
+  }
+  if (-not $guard.ok) { throw 'GUARD_FAILED' }
+}
 
 $state = Get-CliData (Convert-CliJson (Invoke-CliText @('turn-context')))
 if ($state.battleId -ne $battleId -or $state.ended) {
@@ -187,20 +235,23 @@ if ($DryRun) {
   exit 0
 }
 
+$firstStep = $true
 foreach ($step in $steps) {
   $tag = [string]$step.tag
   $tid = [string]$step.tokenId
 
-  $state = Get-CliData (Convert-CliJson (Invoke-CliText @('turn-context')))
-  if ($state.ended) { Write-Output "STOP[$tag]: combat ended"; exit 2 }
+  if (-not $firstStep) { $state = Get-CliData (Convert-CliJson (Invoke-CliText @('turn-context'))) }
+  $firstStep = $false
+  if ($state.battleId -cne $battleId -or $state.ended) { Write-Output "STOP[$tag]: combat ended"; exit 2 }
   $turn = $state.turn
-  if ($turn.tokenId -ne $tid) {
+  if ($turn.tokenId -cne $tid -or ($null -ne $step.round -and [int]$step.round -ne [int]$turn.round)) {
     Write-Output ("STOP[{0}]: active turn is {1} ({2}) round={3} index={4}; expected token {5}" -f $tag, $turn.name, $turn.tokenId, $turn.round, $turn.index, $tid)
     exit 2
   }
   $actorHp = [int]$state.actor.hp.value
   if ($actorHp -le 0) {
-    # HP 0 的怪不能行动：自动跳过它的回合继续下一步（用于整块怪物回合批处理）
+    Confirm-TurnState $null 'skip'
+    # 仅 HP<=0 的 NPC 且双方仍有战力时自动跳过；0 HP 玩家由 Guard 抛出 CHECK_DEATH_SAVE 暂停
     $nt = Get-CliData (Convert-CliJson (Invoke-CliText @('next-turn')))
     $c = $nt.combat
     $cur = if ($c.current) { "{0}({1})" -f $c.current.name, $c.current.tokenId } else { 'null' }
@@ -217,6 +268,7 @@ foreach ($step in $steps) {
 
   foreach ($op in $ops) {
     $opIndex++
+    Confirm-TurnState $op 'op'
     if ($op.move) {
       $mx = [int]$op.move[0]; $my = [int]$op.move[1]
       $refId = [string](@($step.ops | ForEach-Object { $_.targetTokenIds } | Where-Object { $_ } | Select-Object -First 1))
@@ -268,12 +320,13 @@ foreach ($step in $steps) {
         Write-Output ("STOP[{0}#{1}]: execute-turn status={2} raw={3}" -f $tag, $opIndex, $exec.status, $execRaw.Substring(0, [Math]::Min(500, $execRaw.Length)))
         exit 2
       }
-      $floor = $t0 - 1200
-      $postJs = $postJsTemplate.Replace('__FLOOR__', [string]$floor)
+      $floor = $t0
+      $postJs = $postJsTemplate.Replace('__FLOOR__', [string]$floor).Replace('__SOURCE__', $tid)
       $post = Convert-CliJson (Invoke-CliText @('debug-eval', '--script', $postJs))
       if (-not $post.ok) { Write-Output "STOP[$tag]: post debug-eval failed: $($post.error.message)"; exit 2 }
       $pd = $post.data
-      $m = @($pd.msgs) | Select-Object -Last 1
+      $m = if (@($pd.msgs).Count -eq 1) { $pd.msgs[0] } else { $null }
+      if (@($pd.msgs).Count -gt 1) { Write-Output "MULTIPLE_ROLLS: see events.jsonl or chat" }
       $hps = @{}
       foreach ($p in $pd.hps.PSObject.Properties) { $hps[$p.Name] = $p.Value }
 
@@ -305,10 +358,11 @@ foreach ($step in $steps) {
       continue
     }
 
-    Write-Output ("WARN[{0}#{1}]: unknown op skipped" -f $tag, $opIndex)
+    throw "UNKNOWN_OP"
   }
 
   if ($step.advance -ne $false) {
+    Confirm-TurnState $null 'advance'
     $nt = Get-CliData (Convert-CliJson (Invoke-CliText @('next-turn')))
     $c = $nt.combat
     $cur = if ($c.current) { "{0}({1})" -f $c.current.name, $c.current.tokenId } else { 'null' }

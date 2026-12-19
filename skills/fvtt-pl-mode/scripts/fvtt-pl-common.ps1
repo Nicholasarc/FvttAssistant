@@ -1,8 +1,6 @@
-#requires -Version 7
+﻿#requires -Version 7
 # FVTT Assistant · PL（玩家）模式公共函数（dot-source 使用）
-# 只读配置 + 调 arcanedesk-cli。不启动/不登录任何浏览器；连接用户本人已登录的会话。
-# 配置：项目根 .fvtt-assistant.json（targetUrl/cdpPort/profile/stateDir）。
-# 说明：PL 脚本不按 mode 互相封禁，也不拒绝 GM 账号——可读/可写范围由 Foundry 账号权限决定（isOwner 等）。
+# 安全边界：强制 mode=pl、强制非 GM 账号（PL_REQUIRES_NON_GM）、读取严格防超游遮罩、写入仅限白名单叙事字段。
 $ErrorActionPreference = 'Stop'
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}
 $OutputEncoding = [Text.Encoding]::UTF8
@@ -31,6 +29,10 @@ if ($script:FvttPlConfigPath) { $fvttPlCfg = Get-Content -Raw -LiteralPath $scri
 if ($env:FVTT_TARGET_URL) { $fvttPlCfg.targetUrl = $env:FVTT_TARGET_URL }
 if ($env:FVTT_CDP_PORT) { $fvttPlCfg.cdpPort = $env:FVTT_CDP_PORT }
 if ($env:FVTT_PROFILE) { $fvttPlCfg.profile = $env:FVTT_PROFILE }
+$plEffMode = if ($env:FVTT_MODE) { [string]$env:FVTT_MODE } elseif ($fvttPlCfg.mode) { [string]$fvttPlCfg.mode } else { 'gm' }
+if ($plEffMode -ne 'pl') {
+  throw ("PL_MODE_NOT_ACTIVE 当前配置不是 PL 模式（mode={0}）；请先运行 fvtt-onboarding\scripts\fvtt-mode.ps1 -Mode pl（或设置 FVTT_MODE=pl）。" -f $plEffMode)
+}
 if (-not $fvttPlCfg.targetUrl) {
   throw 'FVTT 连接未配置：在项目根放 .fvtt-assistant.json（字段见 config.example.json），或设置 FVTT_TARGET_URL / FVTT_CDP_PORT 环境变量。'
 }
@@ -66,7 +68,10 @@ function Get-PlCliData($parsed) {
     if (-not $parsed.ok) {
       $code = if ($parsed.error) { $parsed.error.code } else { 'PL_CLI_ERROR' }
       $msg = if ($parsed.error) { $parsed.error.message } else { '' }
-      throw ("PL_CLI_ERROR {0}: {1}" -f $code, $msg)
+      $detail = if ($parsed.error -and $parsed.error.details -and $parsed.error.details.exceptionDetails -and $parsed.error.details.exceptionDetails.text) {
+        ' (' + [string]$parsed.error.details.exceptionDetails.text + ')'
+      } else { '' }
+      throw ("PL_CLI_ERROR {0}: {1}{2}" -f $code, $msg, $detail)
     }
     if ($names -contains 'data') { return $parsed.data }
   }
@@ -103,6 +108,45 @@ function Get-PlBattleContext([int]$TimeoutMs = 30000) {
   $raw = Invoke-PlCliRaw @('battle-context', '--no-gm', '--stdout', '--timeout', "$TimeoutMs")
   return Get-PlCliData (ConvertFrom-PlCliJson $raw)
 }
+function Get-PlBattleActionsCached([string]$BattleId, [string[]]$MyTokenIds, [switch]$Refresh, [int]$TimeoutMs = 30000) {
+  # 按 battleId 缓存仅属于自己 token 的静态动作表（不存敌方数据），避免每回合重复调 battle-context
+  $mine = @($MyTokenIds | Where-Object { $_ } | ForEach-Object { [string]$_ } | Select-Object -Unique)
+  $safeId = if ($BattleId) { ($BattleId -replace '[^A-Za-z0-9_-]', '_') } else { '' }
+  $cachePath = if ($safeId) { Join-Path $script:FvttPlStateDir ("actions-" + $safeId + ".json") } else { '' }
+  if (-not $Refresh -and $cachePath -and (Test-Path -LiteralPath $cachePath)) {
+    try {
+      $cached = Get-Content -Raw -LiteralPath $cachePath | ConvertFrom-Json -Depth 40
+      $cachedAt = [datetime]::Parse([string]$cached.cachedAt, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::RoundtripKind)
+      $cachedIds = @($cached.tokenIds | ForEach-Object { [string]$_ })
+      $allCovered = $true
+      foreach ($m in $mine) { if ($cachedIds -notcontains $m) { $allCovered = $false; break } }
+      if ([string]$cached.battleId -eq $BattleId -and $allCovered -and ((Get-Date) - $cachedAt).TotalMinutes -lt 30) {
+        return [pscustomobject]@{ combatants = @($cached.combatants); fromCache = $true }
+      }
+    } catch { }
+  }
+  $bc = Get-PlBattleContext $TimeoutMs
+  $filtered = @()
+  foreach ($cb in @($bc.combatants)) {
+    if ($mine.Count -gt 0 -and ($mine -notcontains [string]$cb.tokenId)) { continue }
+    $filtered += [ordered]@{
+      tokenId = [string]$cb.tokenId
+      name    = [string]$cb.name
+      actions = @($cb.actions)
+    }
+  }
+  if ($cachePath) {
+    $doc = [ordered]@{
+      schema     = 'pl.actions-cache.v1'
+      battleId   = $BattleId
+      cachedAt   = (Get-Date).ToString('o')
+      tokenIds   = @($mine)
+      combatants = @($filtered)
+    }
+    Write-PlJsonFile $cachePath $doc
+  }
+  return [pscustomobject]@{ combatants = @($filtered); fromCache = $false }
+}
 function Invoke-PlExecuteTurn($TurnObj, [int]$TimeoutMs = 120000) {
   $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ('fvtt-pl-turn-' + [guid]::NewGuid().ToString('N') + '.json')
   $json = ConvertTo-Json -InputObject $TurnObj -Depth 20 -Compress
@@ -114,9 +158,10 @@ function Invoke-PlExecuteTurn($TurnObj, [int]$TimeoutMs = 120000) {
   return Get-PlCliData $parsed
 }
 function Get-PlIdentity {
-  # 只确认页面已就绪并返回当前 Foundry 用户（含 isGM）。不因 GM 身份拒绝：权限由 Foundry 账号决定。
+  # 确认页面已就绪且当前账号为非 GM 玩家（identity.js 内部强制拒绝 isGM=true）。
   $id = Invoke-PlDebugEval 'identity.js'
   if (-not $id.ready) { throw 'FOUNDRY_NOT_READY Foundry 页面尚未 ready；请确认浏览器里的游戏页已就绪。' }
+  if ($id.isGM -eq $true) { throw 'PL_REQUIRES_NON_GM PL 模式严禁使用 GM 账号；请切换玩家账号或改用 DM 身份。' }
   return $id
 }
 function Format-PlTrunc([string]$s, [int]$n = 160) {

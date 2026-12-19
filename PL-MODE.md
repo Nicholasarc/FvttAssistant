@@ -1,33 +1,33 @@
 # PL 模式（玩家辅助）— FVTT Assistant
 
-PL 是给**玩家**用的适度辅助：能看/能改什么以 **Foundry 账号权限**为准，脚本不再自己加一层「白名单/非 GM 拒绝」；但仍**默认不自动执行**，也不替你过回合。
+PL 是给**玩家**用的**严格受限、防越权且防超游**的适度辅助：因为 Foundry VTT 客户端默认会把场景里未授权怪物的数据（甚至 `permission=0` 的精确 HP/AC/技能和 `hidden=true` 伏兵）同步到浏览器内存，且允许玩家修改自己角色卡的任意数值，所以**绝不能依赖 Foundry 自身权限把关**——必须由本套件在脚本层面强制封堵越权读写。
 
-## 身份：每次启动都先问，默认 DM
+## 身份与隔离：每次启动先问，默认 DM
 
 每次新会话开始（或开始用 FVTT 辅助前），助手会先问：
 
 > 这次您是 **DM（默认）** 还是 **PL（玩家）**？
 
 - 直接回车/不回答/说「默认」→ **DM**（走 `fvtt-onboarding` / `fvtt-arcanedesk-local` 的 GM 流程）。
-- 答 PL → 助手运行 `skills\fvtt-onboarding\scripts\fvtt-mode.ps1 -Mode pl`（写 `"mode":"pl"`），之后按本文件/`fvtt-pl-mode` 走。
-- 答 DM 时用 `-Mode dm`（写 `"mode":"gm"`）。**每次启动重新问**，不沿用上次答案（配置里的 `mode` 只是记录）。
-- `mode` 不再是脚本之间的封锁线：`mode=pl` 不会让 GM/副 DM 脚本自动拒绝，`mode=gm` 也不会让 PL 脚本拒绝。真正的约束是 Foundry 的文档权限（`isOwner` 等）与 CLI 自身门禁；写不进去就如实报错。
+- 答 PL → 助手运行 `skills\fvtt-onboarding\scripts\fvtt-mode.ps1 -Mode pl`（写 `"mode":"pl"`），并按本文件/`fvtt-pl-mode` 走。
+- **严格隔离**：`mode=pl` 时所有 GM / 副 DM 脚本（`deputy-common.ps1`）直接硬拒绝（`PL_MODE_BLOCKED`）；PL 脚本强制要求 `mode=pl` 且**强制非 GM 账号**（`PL_REQUIRES_NON_GM`），且严禁在 PL 模式下跑自由 `debug-eval`。
 
 ## 能做什么
 
-1. **改角色卡信息**：查看/修改自己能访问的 Actor（`isOwner`；GM 天然可访问全部）——任意字段路径都可以试（`-Field` 读、`-Set`/`-PatchFile` 写，`-Item` 同样对物品字段），由 Foundry 权限和数据模型校验决定是否生效。每次写入先预演 DIFF、你确认后才 `-Apply`，写完回读；不一致会明说并留本地回执。
-2. **战斗适度托管（默认只推荐，不自动打）**：
-   - ① 只读监听：轮到你的 token 时，后台任务结束并唤醒助手；
-   - ② 战术推荐：助手读战况与可用动作，给出 2~3 个选项（理由、风险、哪个可一键执行哪个要手动）；
-   - ③ 可选一键执行：你在对话里回一句「执行 A」，助手就把选项 A 预排的动作按顺序执行完（`execute-turn --no-gm`、`advance=false`）。你不说，它不动。
+1. **查看自己的卡 / 修改白名单内的叙事文本**：
+   - 只读可查看自己拥有（`isOwner`）角色卡的任意字段；
+   - **写入严格白名单**（PowerShell + 页面 JS 双重拦截）：仅允许修改传记、外貌、性格/理念/羁绊/缺点、阵营等 16 个纯文本字段与物品描述（`system.description.value`），**严禁修改 HP/AC/属性/法术位/资源/金币/等级/状态/效果/装备数值**（直接抛 `PL_FIELD_NOT_ALLOWED`）。每次写入先预演 DIFF、确认后才 `-Apply`，写完回读落回执。
+2. **防超游战斗辅助（默认只推荐，不自动打；持续跨轮监听）**：
+   - ① **严格防超游读取**：彻底过滤 GM 隐藏棋子（`hidden=true`）；对未获 `OBSERVER/OWNER` 权限的敌方/NPC 绝不读取精确 HP/AC/技能，仅看画布可见位置、距离、状态图标及公开血条百分比（`displayBars=30/50` 时）。
+   - ② **持续跨轮监听**：不仅在别人回合监听，每次在你的回合给完推荐后也会自动在后台挂起带 `-SkipTurnKey` 的监听——哪怕你直接在 FVTT 手动打完点结束回合、没在对话里通知助手，下一轮轮到你时也会自动唤醒！
+   - ③ **可选一键执行**：你在对话里回一句「执行 A」，助手才按顺序执行预排动作（`execute-turn --no-gm`、`advance=false`），绝不自动过回合。
 
 ## 规则
 
-- **同一账号、同一浏览器会话**：PL 身份直接连你已登录的浏览器，不另外启动/新建 Chrome 窗口或 profile（`mode=pl` 时 `fvtt-launch-chrome.ps1` 也会拒绝），不 `login`、不切账号、不要密码。连不上 CDP 端口时只报错，不自行起浏览器。
-- **权限由 Foundry 把关**：不做字段白名单，不因账号是 GM 就拒绝 PL 脚本；`PL_ACTOR_NOT_FOUND_OR_NOT_OWNED` 只是说明当前账号对该 Actor 没有拥有者权限（或名字不唯一）。
-- **默认不执行**：没有后台自动开打。任何动作都要你在看到方案后当次明确选择（例如「执行 A」）。
-- **不自动过回合**：执行选项只做动作（`advance=false`），不调用 `next-turn`。
-- **不确定就停**：`partial/indeterminate/超时` → 停止并记录，不重放；同一推荐只能执行一次。
+- **为 PL 打开独立监听窗口**：选 PL 模式时，由 `fvtt-launch-chrome.ps1` 启动独立的 PL 专用调试 Chrome（`chrome-profile-pl`，不影响日常浏览器）。玩家直接在该窗口登录玩家账号游玩，不用双开、不互踢，不索要/记录密码。
+- **严禁越权与超游**：强制 `mode=pl`、强制非 GM 账号、严禁自由 `debug-eval`、写白名单防作弊、读遮罩防透视。
+- **默认不执行 + 不自动过回合**：任何动作须当次明确同意，且 `advance=false`。
+- **不确定就停**：`partial/indeterminate/超时`（或多 op 中前置已生效而后续被拒）→ 停止并记录，禁止重放；同一推荐只能执行一次。
 
 ## 怎么启用
 
@@ -49,10 +49,11 @@ $s = '<包根>\skills\fvtt-pl-mode\scripts'
 pwsh -File "$s\fvtt-pl-status.ps1"
 pwsh -File "$s\fvtt-pl-status.ps1" -Actions      # 我的 token 可 execute-turn 的动作（含 mode/exec）
 
-# 看/改角色卡（任意字段；默认预演，确认后 -Apply）
+# 看/改角色卡（任意字段；默认预演，确认后 -Apply；场景未链接棋子用 -Token <tokenId>）
 pwsh -File "$s\fvtt-pl-actor.ps1" -Action list
 pwsh -File "$s\fvtt-pl-actor.ps1" -Action show -Actor <actorId|精确名> -Field <任意路径>
 pwsh -File "$s\fvtt-pl-actor.ps1" -Action set -Actor <id> -Set 'system.attributes.hp.value=12'
+pwsh -File "$s\fvtt-pl-actor.ps1" -Action set -Token <unlinkedTokenId> -Set 'system.attributes.hp.value=8' -Apply
 pwsh -File "$s\fvtt-pl-actor.ps1" -Action set -Actor <id> -PatchFile patch.json -Apply
 
 # 不是我的回合：挂后台只读监听（轮到我就唤醒）
@@ -79,17 +80,16 @@ pwsh -File "$s\fvtt-pl-execute.ps1" -RecId <r-...> -Option A -Confirm
 | CDP 连不上 | 浏览器的调试端口没开或地址不对。检查你自己的浏览器与 `cdpPort`；PL 身份不启动新浏览器 |
 | `PL_NOT_MY_TURN` | 还没轮到你。挂 `fvtt-pl-watch.ps1` 等唤醒 |
 | `PL_EXEC STALE` / `EXPIRED` / `CONSUMED` | 回合变了/推荐过期/已执行过。重读状态，重新推荐；不会写世界 |
-| `PL_EXEC REJECTED`（exit 1） | execute-turn 被拒绝或未生效，推荐记 `failed`；重读状态后重新推荐 |
-| `PL_EXEC STOP-INDETERMINATE`（exit 5） | 执行结果不确定（partial/indeterminate/超时）。**不要重放**；先重读状态并向用户报告 |
+| `PL_EXEC REJECTED`（exit 1） | 首个 op 即被 execute-turn 拒绝（未生效），推荐记 `failed`；重读状态后重新推荐 |
+| `PL_EXEC STOP-INDETERMINATE`（exit 5） | 执行结果不确定（partial/indeterminate/超时，或多 op 中前置 op 已生效而后续 op 失败/被拒）。**不要重放**；先重读状态并向用户报告 |
 | `PL SET-UNVERIFIED`（exit 4） | 写入后回读与预期不一致（Foundry 拒绝/数据模型规整/路径不存在）；看回执，不要假装成功 |
 | `NEEDS_CONFIRM`（exit 3） | 还没带 `-Confirm`：只是预检，未写入。等用户同意再带 `-Confirm` |
 
 ## 边界与未验证
 
-- 脚本用离线假 CLI + 模拟页面对象自测（v0.4.1 调整后同套覆盖：任意字段/权限语义/预演/回读/监听/推荐校验/确认闸门/stale/expired/indeterminate/重复执行/身份切换），**未在真实世界账号上实测**。首次使用请先只读跑 status/-Actions，再拿低风险动作验证 `execute-turn --no-gm`、权限与 midi 结算效果。
-- 依赖 CLI 0.3.1：`--no-gm` 只被 `turn-context`/`battle-context`/`execute-turn` 等接受；`debug-eval` 不强制 GM；`execute-turn` 支持 `actions[] + advance:false`。换版本先只读探测。
-- 不提供专用操作：移动/寻路/借机、模板/待人类活动、反应窗口、传奇/巢穴动作、死亡豁免、升级/进阶、新增/删除物品。改卡不限字段，但改活动/效果/flags 等是否被 Foundry 接受、是否破坏数据模型，由实际系统与 Foundry 校验决定；不确定时先在角色表上手动改。
-- 后台监听依赖浏览器标签页可达；Chrome 对后台页的定时器节流只影响轮询间隔精度，不影响结果。
+- **已真机实测（2026-12-19，Foundry 13.351 / dnd5e 5.3.3 / Midi-QOL 13.0.63 / arcanedesk-cli 0.3.1，非 GM 玩家账号）**：专用 PL 窗口启动、只读状态/动作/距离/防超游遮罩、写数值白名单拦截、推荐登记与过期拦截、`execute-turn --no-gm`（`advance=false` 实扣法术位）、跨轮自动唤醒与战斗结束唤醒全部实测通过；离线回归 45+ 项全绿。
+- **事件驱动监听（长轮次友好）**：`fvtt-pl-watch.ps1` 优先使用浏览器内 `Hooks.on('updateCombat'/'deleteCombat'/'createCombat')` 毫秒级唤醒 + 45 秒心跳续租（默认 `-TimeoutSec 3600`，等 30 分钟仅 ~40 次 CLI 往返）；3 人及以上团战中监听到前一位正在行动时会在 FVTT 弹提示并输出 `PL_ON_DECK`，可切入 `-HighDensity`（5 秒保底心跳）精准衔接。
+- **每回合提速**：`battle-context` 按 `battleId` 缓存仅属于自己 token 的动作表（`-RefreshActions` 可强刷），`fvtt-pl-recommend.ps1` 支持 `-Json` 直传，大幅减少每回合 CLI 往返。
 
 ## 文件
 

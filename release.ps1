@@ -1,4 +1,4 @@
-#requires -Version 7
+﻿#requires -Version 7
 <#
   发布新版本（在仓库根运行，如 D:\FvttAssistant）：
     1) 读 manifest.json 的 version，要求当前分支 main、README 里已有 v<version> 的版本记录、该 tag 尚未发布
@@ -38,7 +38,7 @@ $tagExists = (& git -C $repo tag -l $tag | Out-String).Trim()
 if ($tagExists) { throw ("tag {0} 已存在（版本 {1} 已发布过）；请先升级 manifest.json 的 version 并在 README 写新版本记录。" -f $tag, $version) }
 $readme = Get-Content -Raw -LiteralPath (Join-Path $repo 'README.md')
 if ($readme -notmatch [regex]::Escape($tag)) { throw ("README.md 的「版本」里还没有 {0}；请先写版本历史再发布。" -f $tag) }
-foreach ($req in @('skills\fvtt-pl-mode\SKILL.md', 'tests\pl-mode-selftest\run-tests.ps1', 'build.ps1', 'install.ps1')) {
+foreach ($req in @('skills\fvtt-pl-mode\SKILL.md', 'tests\pl-mode-selftest\run-tests.ps1', 'tests\dm-session-selftest\run-tests.ps1', 'tests\dm-session-selftest\session.test.cjs', 'build.ps1', 'install.ps1')) {
   if (-not (Test-Path -LiteralPath (Join-Path $repo $req))) { throw ("仓库缺少 {0}" -f $req) }
 }
 
@@ -48,11 +48,15 @@ if ($DryRun) {
   exit 0
 }
 
-# 1) 回归测试
+# 1) 回归测试（PL 离线回归 + DM 会话/Guard Node 回归 + 全仓库语法/会话 mock 回归）
 if ($SkipTests) { Write-Output 'SKIP tests' }
 else {
   & pwsh -NoProfile -File (Join-Path $repo 'tests\pl-mode-selftest\run-tests.ps1')
-  if ($LASTEXITCODE -ne 0) { throw ("离线回归失败（exit {0}）；发布中止。" -f $LASTEXITCODE) }
+  if ($LASTEXITCODE -ne 0) { throw ("PL 离线回归失败（exit {0}）；发布中止。" -f $LASTEXITCODE) }
+  & node (Join-Path $repo 'tests\dm-session-selftest\session.test.cjs')
+  if ($LASTEXITCODE -ne 0) { throw ("DM session Node 回归失败（exit {0}）；发布中止。" -f $LASTEXITCODE) }
+  & pwsh -NoProfile -File (Join-Path $repo 'tests\dm-session-selftest\run-tests.ps1')
+  if ($LASTEXITCODE -ne 0) { throw ("DM session / 语法回归失败（exit {0}）；发布中止。" -f $LASTEXITCODE) }
   Write-Output 'TESTS OK'
 }
 

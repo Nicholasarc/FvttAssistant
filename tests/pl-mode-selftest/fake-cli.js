@@ -40,9 +40,11 @@ function makeItem(raw, actor) {
 }
 function makeActor(raw, opts = {}) {
   const items = (raw.items || []).map(it => makeItem(it, raw));
+  const owner = opts.isOwner ?? raw.isOwner ?? false;
   const actor = {
     id: raw.id, name: raw.name, type: raw.type, img: raw.img || null, uuid: raw.uuid || ("Actor." + raw.id),
-    isOwner: opts.isOwner ?? raw.isOwner ?? false,
+    isOwner: owner,
+    permission: owner ? 3 : (raw.permission ?? 0),
     system: raw.system || {}, items: makeCollection(items), effects: makeCollection([]), statuses: new Set(raw.statuses || []),
     async update(patch) { for (const [k, v] of Object.entries(patch)) { setPath(raw, k, v); setPath(actor, k, v); } save(); }
   };
@@ -56,9 +58,14 @@ function buildContext(arg) {
   const allActors = actors.concat(npcs);
   const actorById = new Map(allActors.map(a => [a.id, a]));
   const docs = (state.tokens || []).map(t => {
-    const a = actorById.get(t.actorId) || makeActor({ id: t.actorId, name: t.name, type: "npc", isOwner: false });
+    const a = t.syntheticActor
+      ? makeActor(t.syntheticActor, { isOwner: isGM ? true : (t.syntheticActor.isOwner ?? false) })
+      : (actorById.get(t.actorId) || makeActor({ id: t.actorId, name: t.name, type: "npc", isOwner: false }));
     const doc = {
       id: t.id, name: t.name, x: t.x || 0, y: t.y || 0, actor: a, width: 1, height: 1,
+      hidden: !!t.hidden,
+      displayBars: t.displayBars ?? 0,
+      actorLink: t.syntheticActor ? false : (t.actorLink !== false),
       combatant: t.inCombat ? { id: "cb-" + t.id, tokenId: t.id, initiative: t.initiative || 0, defeated: !!t.defeated } : null
     };
     return doc;
@@ -69,11 +76,12 @@ function buildContext(arg) {
   const combat = state.combat ? {
     id: state.combat.id, round: state.combat.round, turn: state.combat.turn, started: state.combat.started,
     combatant: activeDoc ? { tokenId: activeDoc.id, name: activeDoc.name, actorId: activeDoc.actor.id, initiative: activeDoc.combatant?.initiative ?? 0 } : null,
-    combatants: combatants.map(d => ({ tokenId: d.id, actorId: d.actor.id, name: d.name, defeated: !!d.combatant.defeated }))
+    combatants: combatants.map(d => ({ tokenId: d.id, actorId: d.actor.id, name: d.name, defeated: !!d.combatant.defeated })),
+    turns: combatants.map(d => ({ tokenId: d.id, actorId: d.actor.id, name: d.name, defeated: !!d.combatant.defeated }))
   } : null;
   const sceneTokens = makeCollection(docs);
   const game = {
-    ready: true, user: state.user, world: state.world || { id: "w1", title: "测试世界" }, system: state.system || { id: "dnd5e", version: "5.3.3" },
+    ready: state.ready !== false, user: state.user, world: state.world || { id: "w1", title: "测试世界" }, system: state.system || { id: "dnd5e", version: "5.3.3" },
     actors: makeCollection(allActors), combat, messages: makeCollection([]), modules: new Map()
   };
   const placeables = docs.map(d => ({ document: d, actor: d.actor, id: d.id, name: d.name, x: d.x, y: d.y, center: { x: d.x + 50, y: d.y + 50 }, w: 100, h: 100 }));
@@ -82,7 +90,8 @@ function buildContext(arg) {
     grid: { size: 100, measurePath: pts => ({ distance: 5 * Math.hypot(pts[pts.length - 1].x - pts[0].x, pts[pts.length - 1].y - pts[0].y) / 100 }) },
     scene: { id: "scene-1", tokens: sceneTokens }, tokens: tokenCollection
   };
-  const foundry = { utils: { getProperty: getPath, setProperty: setPath } };
+  const dialogMap = new Map((state.openDialogs || []).map((title, idx) => ["d" + idx, { id: "d" + idx, rendered: true, title }]));
+  const foundry = { utils: { getProperty: getPath, setProperty: setPath }, applications: { instances: dialogMap } };
   return { game, canvas, foundry, arg, console };
 }
 
@@ -118,7 +127,8 @@ async function main() {
     const f = opt("--json"); const j = JSON.parse(fs.readFileSync(f.slice(1), "utf8"));
     state.executeCalls = state.executeCalls || [];
     state.executeCalls.push({ args: j, ts: Date.now(), opts: rest.slice() });
-    const status = state.executeStatus || "completed";
+    const callIdx = state.executeCalls.length - 1;
+    const status = Array.isArray(state.executeSequence) ? (state.executeSequence[callIdx] || "completed") : (state.executeStatus || "completed");
     if (status === "completed") {
       for (const eff of (state.executeEffects || [])) {
         const hit = (j.actions || []).find(a => a.actionId === eff.actionId);

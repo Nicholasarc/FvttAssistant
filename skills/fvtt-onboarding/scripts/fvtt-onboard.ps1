@@ -1,4 +1,4 @@
-#requires -Version 7
+﻿#requires -Version 7
 <#
   FVTT 套组 · 新用户一键引导：
     检查环境 → 安装技能 → 写 .fvtt-assistant.json → 起专用调试 Chrome → 等用户自己登录 → 只读体检。
@@ -114,12 +114,12 @@ else {
 }
 
 $chrome = $null
-if (-not $NoLaunch -and $Mode -ne 'pl') {
+if (-not $NoLaunch) {
   $chrome = Find-ChromeExe $ChromePath
   if ($chrome) { Say "  [ OK ] Chrome: $chrome" }
   else { Say '  [WARN] 没找到 Chrome：用 -ChromePath 指定 chrome.exe，或设环境变量 FVTT_CHROME。' }
 }
-if ($Mode -eq 'pl') { Say '  [PL] 身份=PL：不查找/不启动浏览器；稍后直接连接用户本人已登录的浏览器会话（权限由 Foundry 账号决定）。' }
+if ($Mode -eq 'pl') { Say '  [PL] 身份=PL：稍后会为你启动专用调试 Chrome（独立 profile，不影响日常浏览器），请直接在该窗口用玩家账号登录并游玩。' }
 Say ''
 
 # ---------- 2. 安装技能 ----------
@@ -192,10 +192,7 @@ if ($out.targetUrl -notmatch '/game(/?$|\?)') { Say '  [提示] 该地址不带 
 Say ''
 
 # ---------- 4. 启动专用调试 Chrome ----------
-if ($out.mode -eq 'pl') {
-  Say '[4/5] PL 身份：不启动、不新建任何浏览器窗口或 profile。'
-  Say '      脚本只会连接配置的 cdpPort/targetUrl；请直接使用用户本人已登录的浏览器会话（权限由 Foundry 账号决定）。'
-} elseif ($NoLaunch) {
+if ($NoLaunch) {
   Say '[4/5] 跳过启动调试 Chrome（-NoLaunch）'
 } elseif (-not $chrome) {
   Say '[4/5] 跳过启动调试 Chrome：没有找到 Chrome（-ChromePath / FVTT_CHROME）'
@@ -224,9 +221,9 @@ if ($out.mode -eq 'pl') {
     Say ("  pwsh -File `"{0}`"" -f $plStatus)
     exit 0
   }
-  Say '[5/5] PL 身份体检（不会启动浏览器、不会切换账号）'
-  Say '  请确认：用户本人已在浏览器窗口登录并进入游戏（通常为玩家/非 GM 账号；不要另开窗口）。'
-  if (-not [Console]::IsInputRedirected) { [void](Read-Host '  确认后按回车开始体检') }
+  Say '[5/5] PL 身份登录与体检'
+  Say '  请在弹出的专用调试 Chrome 窗口里用你的玩家账号自行登录并进入游戏（不要把密码发给 agent，也不用另开日常浏览器重复登录同一账号）。'
+  if (-not [Console]::IsInputRedirected) { [void](Read-Host '  进入游戏画面后按回车开始体检') }
   Say ''
   & $checkScript -ConfigPath $cfgPath
   exit $LASTEXITCODE

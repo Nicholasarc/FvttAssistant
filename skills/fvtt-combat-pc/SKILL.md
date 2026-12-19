@@ -5,7 +5,7 @@ description: 代操 Foundry VTT dnd5e 的玩家角色模板（character）时使
 
 # 代操玩家模板（character）
 
-> **注意**：本 skill 是 GM/副 DM 侧代操玩家角色模板（走 runner/`use-action` 等 GM 路径）。若本次身份是 **PL（玩家）**（每次启动询问，默认 DM），用 `fvtt-pl-mode`。账号权限由 Foundry/CLI 决定，脚本不再按 `mode` 硬拒。
+> **注意**：本 skill 是 GM/副 DM 侧代操玩家角色模板（走 runner/`use-action` 等 GM 路径）。若本次身份是 **PL（玩家）**（`mode=pl`），请用 `fvtt-pl-mode`（`mode=pl` 时 GM/副 DM 脚本会被硬拦截 `PL_MODE_BLOCKED`）。
 
 先读 `fvtt-combat-dm` 的通用流程、脚本和契约；本 skill 只写玩家模板多出来的规范。
 
@@ -22,7 +22,8 @@ description: 代操 Foundry VTT dnd5e 的玩家角色模板（character）时使
 - **自指（mode=self）的伤害/功能不指向敌人**：先读 `item.system.description`，判断它是不是“命中后追加”/自身增益/自身光环；直接丢给 execute-turn 可能作用到自己。
 - CLI 没有 contract 的合法特性（附赠治疗、斩、祝福等）→ debug-eval 手动结算：Roll → `applyDamage` 或改 HP → 扣法术位/uses → ChatMessage；每次回读资源确认。
 - 专注：施放/维持要记账；受伤触发体质豁免 DC=max(10,伤害/2)；不要同时维持两个；执行后回读 `concentration`。
-- 0 HP：昏迷，不能行动；不代玩家掷死亡豁免，除非用户要求。
+- 0 HP：昏迷，不能行动；不代玩家掷死亡豁免，除非用户要求。`fvtt-combat-runner.ps1` 遇到 0 HP 玩家角色会由 Guard 抛出 `CHECK_DEATH_SAVE` 暂停，不再自动跳过。
+- 战前体检/开战/页面观察器采集与战报复盘见同级 `fvtt-combat-dm` 的 `fvtt-session.ps1`。
 
 ## 模板法术（placed-template）
 - 这类 activity 的 `inputContract.execution == "wait-for-human"`，默认 execute-turn 会卡在等人放模板；`fvtt-deputy-action.ps1` 会拒绝。

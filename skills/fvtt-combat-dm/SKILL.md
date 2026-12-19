@@ -5,7 +5,7 @@ description: 在 Foundry VTT（dnd5e + Midi-QOL）里协助战斗的通用流程
 
 # FVTT 战斗代操（通用）
 
-> **PL（玩家）身份**：如果本次会话用户选的是 PL（或服务对象是玩家），不要默认用本 skill 的 runner/账本/监听流程——改用 `fvtt-pl-mode`：监听自己的回合 → 推荐 → 用户同意后 `fvtt-pl-execute.ps1 -Confirm`。本 skill 的脚本不再按 `mode` 互相封禁；账号有没有权限由 Foundry 与 CLI 门禁决定（例如非 GM 跑要求 GM 的 CLI 命令会失败，属预期）。
+> **PL（玩家）身份**：如果本次会话用户选的是 PL（`mode=pl`），严禁使用本 skill——改用 `fvtt-pl-mode`（`deputy-common.ps1` 会在 `mode=pl` 时直接硬拦截 `PL_MODE_BLOCKED`，防止玩家越权）。
 
 ## 适用
 用户交办 FVTT dnd5e 战斗，由 agent 代操指定的 token。本 skill 管**通用流程与怪物/NPC 模板**；代操玩家角色模板（character）另读 `fvtt-combat-pc`。用户的指令是**目标**，不是规则表。
@@ -19,8 +19,14 @@ description: 在 Foundry VTT（dnd5e + Midi-QOL）里协助战斗的通用流程
 - `tabs`/`doctor` 输出很大，开战直接跑 state 脚本；失败再看。
 
 ## 每次 GO 的流程
-1. **读 state**：`pwsh -File <s>\fvtt-battle-state.ps1`
-   - 输出：回合 `battleId round index active`；每个 token 的 `TAG | name | hp/最大 | ac | 格坐标 | px | cond | init | defeated | id`；两两 Foundry 实距；当前行动者 `availableActionIds`。
+0. **开战前会话体检与生命周期（`fvtt-session.ps1`）**：
+   - 开战前先跑只读体检：`pwsh -File <s>\fvtt-session.ps1 -Mode Audit`（可加 `-TokenIds 'id1,id2'` 限定名单），核对 `world`/`sceneId`/残留 `encounters`/打开中的 `dialogs` 以及每张卡的 `checks`（`LINKED`/`CHECK_DEATH`/`ZERO_HP`/`CHECK_ADVANTAGE` 集群战术/`CHECK_DAMAGE` 缺伤害公式/`CHECK_TYPE` 缺伤害类型——**只报告、不自动改卡**）。
+   - 遇旧遭遇先停下核对，禁止自动批量删遭遇；需要保存摘要用 `-Mode Snapshot`；无遭遇时把沙盒独立玩家棋子（unlinked character）还原原卡用 `-Mode Reset -TokenIds ... -WorldId W -SceneId S -Apply`（会丢弃该棋子独有装备与状态）。
+   - 新开战斗（需用户当次确认）：`fvtt-session.ps1 -Mode Start -WorldId W -SceneId S -TokenIds 'id1,id2' -Apply`（默认允许真实跑团的链接原卡 PC；沙盒测试如需强制全 unlinked 加 `-RequireUnlinked`）。
+   - 开战后挂页面事件观察器：`fvtt-session.ps1 -Mode Watch -BattleId B -WorldId W -SceneId S`；每轮或中断后用 `-Mode Collect` 采集到 `<ledgerDir>\<battleId>\events.jsonl`（与原 `ledger.json` 隔离；每场最多缓存 1500 条，刷新页面前先 Collect，重载后重挂 Watch 并标注缺口）。
+   - 战后收尾：仅停监听用 `-Mode Stop`；获准清空本场追踪器用 `-Mode Finish ... -Apply`（只删指定 Combat，保留棋子与聊天）；离线生成战报用 `-Mode Report -BattleId B`（写 `summary.json`，只统计观察期净生命变化与工作流次数，不强行归因）。
+1. **读 state**：`pwsh -File <s>\fvtt-battle-state.ps1 [-Quick] [-AllDistances] [-Full]`
+   - 默认只测当前行动者到存活目标的距离（大幅减少大场面 `measurePath` 调用）；查全量两两距离用 `-AllDistances` 或 `-Full`；跳过 `turn-context` 用 `-Quick`；目标初筛也可用 `fvtt-session.ps1 -Mode Options -BattleId <id>`（中心距离仅作初筛，仍需核对视线/掩体/地形/反应）。
    - 换战斗/新 token → 更新 stateDir 下的 `battle-tags.json`（tokenId→短名）。
 2. **取 actionId**（新战斗或新 token 时）：`pwsh -File <s>\fvtt-battle-actions.ps1`（默认 attack/save，`-All` 全 kind）。
    - `execute-turn` 用 battle-context `combatants[].actions[].id`（`a2_...`）。**`token-actions` 的 `actionKey` 不是 actionId**；每个 token 的 actionId 不同，别自己算。
@@ -52,10 +58,11 @@ description: 在 Foundry VTT（dnd5e + Midi-QOL）里协助战斗的通用流程
 }
 ```
 - `ops` 顺序执行；`move` 是 token 左上角像素（格 size 见 state 的网格约定），可任意穿插。
-- **账本集成**：runner 现在会在 `move` 后自动记移动距离、`bonus:"disengage"` 自动扣附赠 1 次；动作 op 可加 `"cost":"action"|"bonus"|...`（可选 `costAmount`/`costLabel`）→ 成功后扣账本；**额外攻击/多段攻击只在第一段标 cost**，避免重复扣。账本超预算只 WARN 不阻止已发生的动作（先用 `fvtt-ledger.ps1 -Action init` 建账、`show` 查）。
+- **账本集成与前置 Guard**：runner 默认在每步/移动/推进前走 `session.js` 的 `Guard` 校验（当前回合/轮次 `step.round`、待处理掷骰/反应弹窗、目标是否在战斗中、移动边界/同高度占位/碰撞/速度上限、已声明常规预算；遇非阻断弹窗可 `-IgnoreDialogs`，特殊规则单步可在 op 中加 `"forceMove":true`/`"forceCost":true`/`"allowNonSquare":true` 或全局 `-SkipGuard`）。移动与 `bonus:"disengage"` 成功后自动记账；动作 op 可加 `"cost":"action"|"bonus"|"reaction"`（可选 `costAmount`/`costLabel`）——**额外攻击/多段攻击只在第一段标 cost**；写后入账失败会立刻停止并提示回读（先用 `fvtt-ledger.ps1 -Action init` 建账、`show` 查）。
 - `actionId` + `targetTokenIds`（+可选 `input`，如 `attackRollMode`、`spellLevel`）是单 action；`actions:[...]` 是一次 execute-turn 多 action；`bonus:"disengage"` 是记账（debug-eval 设 flag + 发聊天卡，不是系统状态）。
 - 每 step 的 ops 跑完且 `advance` 不为 false → runner 调 `next-turn`。`advance` 缺省 true。
-- runner 每步核对 battleId、`turn.tokenId`、actor hp>0；不符立即 STOP(exit 2)。当前 actor hp<=0 时自动 `SKIP[...] -> next-turn`。
+- runner 每步核对 `battleId`、`turn.tokenId`、可选 `step.round`、actor hp>0；不符立即 STOP(exit 2)。**0 HP 玩家角色（`character`）不再自动跳过，由 Guard 抛 `CHECK_DEATH_SAVE` 暂停处理死亡豁免**；仅 0 HP 的 NPC 且双方仍有存活战力时才自动 `SKIP[...] -> next-turn`。
+- `postJs` 只采集 `$t0` 之后且 `speaker.token === 当前行动者` 的 midi 攻击卡；若单步产生多条攻击卡会输出 `MULTIPLE_ROLLS` 提示核对聊天/观察日志。
 - 输出：`ACT[tag#n]: d20= total= hit= crit= | dmg[formula=total] | X HP a->b | next=..`，末段 `final`。
 
 ## 直调契约（排障用）
@@ -89,7 +96,8 @@ description: 在 Foundry VTT（dnd5e + Midi-QOL）里协助战斗的通用流程
 
 ## 脚本
 - 副 DM 工具在兄弟 skill `fvtt-deputy-dm` 的 `scripts\`：`fvtt-ledger.ps1`、`fvtt-deputy-action.ps1`、`fvtt-deputy-template.ps1`、`fvtt-deputy-aoe.ps1`、`fvtt-deputy-manual.ps1`、`fvtt-deputy-move.ps1`、`fvtt-deputy-watch.ps1`
-- `<s>\fvtt-battle-state.ps1` 只读战况快照（只列当前战斗的 combatant）
+- `<s>\fvtt-session.ps1` + `session.js` 战斗全生命周期管理与页面事件观察器（`Audit`/`Snapshot`/`Options`/`Start`/`Watch`/`Collect`/`Stop`/`Finish`/`Report`/`Reset`）
+- `<s>\fvtt-battle-state.ps1` 只读战况快照（默认只测当前行动者到存活目标距离；`-Quick`/`-AllDistances`/`-Full`）
 - `<s>\fvtt-battle-actions.ps1` 只读 actionId 速查（`-Token`/`-Match` 过滤）
 - `<s>\fvtt-battle-uses.ps1` 只读 itemId+activityId 速查（use-action 用）
 - `<s>\fvtt-use-action.ps1` use-action 的静默包装（一行摘要，raw 收据落 stateDir 的 `last-use-action.json`）

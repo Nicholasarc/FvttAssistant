@@ -1,6 +1,6 @@
 ---
 name: fvtt-arcanedesk-local
-description: 用 ArcaneDesk CLI（arcanedesk-cli）连接并操作 Foundry VTT 的本机约定：独立调试 Chrome、配置文件、CDP/登录/诊断、debug-eval 门禁与安全规则。当用户要求连接 Foundry、起 FVTT 辅助、使用 arcanedesk-cli / arcane-fvtt 读写世界时使用；先读 arcane-cli-shared。核心规则：DM 模式必须另起独立调试 Chrome 窗口，不能复用、关闭或重启用户的日常浏览器；PL 玩家模式（见 fvtt-pl-mode）例外——不另开窗口，直接连接用户本人已登录的浏览器会话（权限由 Foundry 决定）。
+description: 用 ArcaneDesk CLI（arcanedesk-cli）连接并操作 Foundry VTT 的本机约定：独立调试 Chrome、配置文件、CDP/登录/诊断、debug-eval 门禁与安全规则。当用户要求连接 Foundry、起 FVTT 辅助、使用 arcanedesk-cli / arcane-fvtt 读写世界时使用；先读 arcane-cli-shared。核心规则：DM 与 PL 均通过独立调试 Chrome 窗口连接（绝不关闭或复用用户日常浏览器，PL 使用独立 chrome-profile-pl 供玩家直接登录游玩）；PL 模式下严禁自由 debug-eval 与越权读取/改数，见 fvtt-pl-mode。
 ---
 
 # ArcaneDesk 连接约定（可迁移版）
@@ -11,7 +11,7 @@ description: 用 ArcaneDesk CLI（arcanedesk-cli）连接并操作 Foundry VTT �
 
 ## 会话启动先问身份（每次）
 
-每次新会话开始、在调用任何 FVTT 工具前，先问用户：**「这次您是 DM（默认）还是 PL（玩家）？」**。未回答/默认 → DM；答 PL → 用 `fvtt-onboarding\scripts\fvtt-mode.ps1 -Mode pl` 记录（DM 用 `-Mode dm`；写入 `.fvtt-assistant.json` 的 `mode`）。每次启动都问，不沿用上次答案。`mode` 只是身份/流程标记，不是安全墙：能不能读写由 Foundry 账号权限与 CLI 门禁决定——GM 模式走独立调试 Chrome；PL 身份不另开窗口、直接用用户本人已登录的浏览器（见 `fvtt-pl-mode`）。
+每次新会话开始、在调用任何 FVTT 工具前，先问用户：**「这次您是 DM（默认）还是 PL（玩家）？」**。未回答/默认 → DM；答 PL → 用 `fvtt-onboarding\scripts\fvtt-mode.ps1 -Mode pl` 记录（DM 用 `-Mode dm`；写入 `.fvtt-assistant.json` 的 `mode`）。每次启动都问，不沿用上次答案。`mode=pl` 与 GM/副 DM 脚本严格互斥（`deputy-common.ps1` 硬拒 `PL_MODE_BLOCKED`）；PL 模式下只允许运行 `fvtt-pl-mode` 的受控脚本，严禁自由 `debug-eval`。
 
 ## 前置
 
@@ -21,7 +21,7 @@ description: 用 ArcaneDesk CLI（arcanedesk-cli）连接并操作 Foundry VTT �
 
 ## 独立调试 Chrome（硬规则）
 
-> **PL（玩家）身份例外**：`.fvtt-assistant.json` 为 `"mode": "pl"` 时，**不另起/不新建浏览器窗口或 profile**，直接连接用户本人已登录的浏览器会话，不走下面的启动/登录流程。权限由 Foundry 账号决定（不拒绝 GM 账号）。见 `fvtt-pl-mode`。
+> **PL（玩家）身份说明**：`.fvtt-assistant.json` 为 `"mode": "pl"` 时，`fvtt-launch-chrome.ps1` 会使用独立目录 `chrome-profile-pl` 为玩家起一个专用调试 Chrome 窗口，玩家直接在里面用**玩家（非 GM）账号**登录游玩即可（不要在日常浏览器重复登录同一账号，也不碰日常浏览器）。PL 模式强制非 GM 且严禁自由 `debug-eval`，见 `fvtt-pl-mode`。
 
 1. **另起一个独立 Chrome 进程/窗口**：专用 `--user-data-dir` + `--remote-debugging-port`。
    不复用用户日常 Chrome，也不要关闭或重启它。

@@ -1,0 +1,209 @@
+﻿<#
+  Modern flat bottom-right desktop toast notification for FVTT PL Mode (Windows WPF, non-blocking).
+  Invoked detached by fvtt-pl-watch.ps1 (using powershell.exe -NoProfile -STA -WindowStyle Hidden -File ...).
+  Supports UTF-8 Base64 parameters (-TitleB64 / -BodyB64 / -TagB64) so Chinese text never garbles across PS 5.1 / PS 7.
+#>
+param(
+  [string]$Title = '',
+  [string]$Body = '',
+  [string]$Tag = 'FVTT Assistant',
+  [string]$TitleB64 = '',
+  [string]$BodyB64 = '',
+  [string]$TagB64 = '',
+  [ValidateSet('on_deck', 'my_turn', 'info')][string]$Kind = 'on_deck',
+  [int]$DurationMs = 8000,
+  [double]$TargetRmsDb = -14.0,
+  [switch]$Silent
+)
+$ErrorActionPreference = 'Stop'
+
+function Decode-Utf8B64([string]$b64, [string]$fallback) {
+  if ($b64) { return [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($b64)) }
+  return $fallback
+}
+
+$titleText = Decode-Utf8B64 $TitleB64 $Title
+$bodyText = Decode-Utf8B64 $BodyB64 $Body
+$tagText = Decode-Utf8B64 $TagB64 $Tag
+if (-not $titleText) { $titleText = 'Your turn is coming up' }
+
+$accentHex = switch ($Kind) {
+  'my_turn' { '#10B981' }
+  'on_deck' { '#F59E0B' }
+  default   { '#3B82F6' }
+}
+
+Add-Type -AssemblyName PresentationFramework
+Add-Type -AssemblyName PresentationCore
+Add-Type -AssemblyName WindowsBase
+
+Add-Type -TypeDefinition @"
+using System;
+using System.IO;
+using System.Text;
+
+public static class FvttWavBoost {
+  public static byte[] NormalizePcm16(byte[] raw, double targetRmsDb) {
+    if (raw == null || raw.Length < 44) return raw;
+    if (Encoding.ASCII.GetString(raw, 0, 4) != "RIFF" || Encoding.ASCII.GetString(raw, 8, 4) != "WAVE") return raw;
+    int pos = 12, audioFmt = 0, bits = 0, dataStart = -1, dataLen = 0;
+    while (pos + 8 <= raw.Length) {
+      string cid = Encoding.ASCII.GetString(raw, pos, 4);
+      int clen = BitConverter.ToInt32(raw, pos + 4);
+      if (clen < 0) break;
+      if (cid == "fmt " && pos + 24 <= raw.Length) {
+        audioFmt = BitConverter.ToInt16(raw, pos + 8);
+        bits = BitConverter.ToInt16(raw, pos + 22);
+      } else if (cid == "data") {
+        dataStart = pos + 8;
+        dataLen = Math.Min(clen, raw.Length - dataStart);
+        break;
+      }
+      pos += 8 + clen + (clen & 1);
+    }
+    if (audioFmt != 1 || bits != 16 || dataStart < 0 || dataLen < 2) return raw;
+    int end = dataStart + dataLen - (dataLen & 1);
+    double sumSq = 0;
+    int activeCount = 0;
+    for (int i = dataStart; i < end; i += 2) {
+      double s = BitConverter.ToInt16(raw, i) / 32767.0;
+      if (Math.Abs(s) > 0.005) { sumSq += s * s; activeCount++; }
+    }
+    if (activeCount == 0) return raw;
+    double curRms = Math.Sqrt(sumSq / activeCount);
+    double targetRms = Math.Pow(10.0, targetRmsDb / 20.0);
+    double gain = Math.Min(10.0, Math.Max(1.0, targetRms / Math.Max(1e-5, curRms)));
+    byte[] outBytes = (byte[])raw.Clone();
+    for (int i = dataStart; i < end; i += 2) {
+      double s = (BitConverter.ToInt16(raw, i) / 32767.0) * gain;
+      // Soft-knee limiter (tanh) prevents harsh clipping while achieving crisp punchy loudness
+      double limited = Math.Tanh(s * 1.15) / Math.Tanh(1.15) * 0.96;
+      int v = (int)Math.Round(limited * 32767.0);
+      if (v > 32767) v = 32767;
+      else if (v < -32767) v = -32767;
+      outBytes[i] = (byte)(v & 0xFF);
+      outBytes[i + 1] = (byte)((v >> 8) & 0xFF);
+    }
+    return outBytes;
+  }
+}
+"@
+
+$player = $null
+$wavStream = $null
+if (-not $Silent) {
+  try {
+    $wavName = switch ($Kind) {
+      'my_turn' { 'Ring01.wav' }
+      'on_deck' { 'Ring06.wav' }
+      default   { 'Ring06.wav' }
+    }
+    $wavPath = Join-Path $env:WINDIR ("Media\" + $wavName)
+    if (Test-Path -LiteralPath $wavPath) {
+      $boosted = [FvttWavBoost]::NormalizePcm16([System.IO.File]::ReadAllBytes($wavPath), $TargetRmsDb)
+      $wavStream = New-Object System.IO.MemoryStream(,$boosted)
+      $player = New-Object System.Media.SoundPlayer $wavStream
+      $player.Play()
+    } else {
+      [System.Media.SystemSounds]::Asterisk.Play()
+    }
+  } catch { }
+}
+
+$xaml = @"
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        Topmost="True" ShowInTaskbar="False" ShowActivated="False"
+        ResizeMode="NoResize" SizeToContent="Height" Width="360"
+        UseLayoutRounding="True" SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="ClearType">
+  <Border Margin="12" CornerRadius="12" Background="#F4181C24" BorderBrush="#26FFFFFF" BorderThickness="1">
+    <Border.Effect>
+      <DropShadowEffect Color="#000000" BlurRadius="18" ShadowDepth="4" Opacity="0.45"/>
+    </Border.Effect>
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="4"/>
+        <ColumnDefinition Width="*"/>
+      </Grid.ColumnDefinitions>
+      <Border Grid.Column="0" Background="$accentHex" CornerRadius="12,0,0,12"/>
+      <Grid Grid.Column="1" Margin="14,12,12,13">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <Grid Grid.Row="0" Margin="0,0,0,4">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <TextBlock x:Name="TagText" Grid.Column="0" FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="11"
+                     Foreground="$accentHex" FontWeight="SemiBold" VerticalAlignment="Center" Opacity="0.95"/>
+          <Button x:Name="CloseBtn" Grid.Column="1" Content="&#x2715;" Width="22" Height="22"
+                  Background="Transparent" Foreground="#94A3B8" BorderThickness="0"
+                  FontSize="11" Cursor="Hand" Padding="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center">
+            <Button.Template>
+              <ControlTemplate TargetType="Button">
+                <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6">
+                  <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <ControlTemplate.Triggers>
+                  <Trigger Property="IsMouseOver" Value="True">
+                    <Setter TargetName="Bd" Property="Background" Value="#22FFFFFF"/>
+                    <Setter Property="Foreground" Value="#F8FAFC"/>
+                  </Trigger>
+                </ControlTemplate.Triggers>
+              </ControlTemplate>
+            </Button.Template>
+          </Button>
+        </Grid>
+        <TextBlock x:Name="TitleText" Grid.Row="1" FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="14"
+                   FontWeight="SemiBold" Foreground="#F8FAFC" TextWrapping="Wrap" Margin="0,0,8,4"/>
+        <TextBlock x:Name="BodyText" Grid.Row="2" FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="12"
+                   Foreground="#94A3B8" TextWrapping="Wrap" LineHeight="18"/>
+      </Grid>
+    </Grid>
+  </Border>
+</Window>
+"@
+
+$reader = New-Object System.Xml.XmlNodeReader ([xml]$xaml)
+$win = [Windows.Markup.XamlReader]::Load($reader)
+
+$tagEl = $win.FindName('TagText')
+$titleEl = $win.FindName('TitleText')
+$bodyEl = $win.FindName('BodyText')
+$closeBtn = $win.FindName('CloseBtn')
+
+$tagEl.Text = $tagText
+$titleEl.Text = $titleText
+if ($bodyText) {
+  $bodyEl.Text = $bodyText
+} else {
+  $bodyEl.Visibility = 'Collapsed'
+}
+
+$closeBtn.Add_Click({ $win.Close() })
+$win.Add_MouseLeftButtonUp({ $win.Close() })
+
+$win.Add_Loaded({
+  $workArea = [System.Windows.SystemParameters]::WorkArea
+  $win.Left = $workArea.Right - $win.ActualWidth - 6
+  $win.Top = $workArea.Bottom - $win.ActualHeight - 6
+})
+
+$timer = New-Object System.Windows.Threading.DispatcherTimer
+$timer.Interval = [TimeSpan]::FromMilliseconds([Math]::Max(1500, $DurationMs))
+$timer.Add_Tick({
+  $timer.Stop()
+  $win.Close()
+})
+$timer.Start()
+
+$win.Add_Closed({
+  if ($player) { try { $player.Stop(); $player.Dispose() } catch { } }
+  if ($wavStream) { try { $wavStream.Dispose() } catch { } }
+})
+[void]$win.ShowDialog()

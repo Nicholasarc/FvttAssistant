@@ -1,9 +1,8 @@
-#requires -Version 7
+﻿#requires -Version 7
 # FVTT Assistant 公共 PowerShell 函数（dot-source 使用）
 # 配置：项目根 .fvtt-assistant.json（见 config.example.json）；可用环境变量覆盖：
 #   FVTT_ASSISTANT_CONFIG（配置文件路径）、FVTT_TARGET_URL、FVTT_CDP_PORT、FVTT_PROFILE、FVTT_MODE
-# 身份：mode 缺省 = gm（DM）。mode 只是身份标记，不再按它拦截脚本；实际可写范围由 Foundry 账号权限与 CLI 自身门禁决定。
-#       PL（玩家）流程见 fvtt-pl-mode。
+# 身份与隔离门禁：mode 缺省 = gm（DM）。当 mode=pl 时硬拒绝一切 GM/副 DM 脚本，严禁玩家模式越权调用！
 $ErrorActionPreference = 'Stop'
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}
 $OutputEncoding = [Text.Encoding]::UTF8
@@ -32,6 +31,10 @@ if ($script:FvttConfigPath) { $fvttCfg = Get-Content -Raw -LiteralPath $script:F
 if ($env:FVTT_TARGET_URL) { $fvttCfg.targetUrl = $env:FVTT_TARGET_URL }
 if ($env:FVTT_CDP_PORT) { $fvttCfg.cdpPort = $env:FVTT_CDP_PORT }
 if ($env:FVTT_PROFILE) { $fvttCfg.profile = $env:FVTT_PROFILE }
+$effMode = if ($env:FVTT_MODE) { [string]$env:FVTT_MODE } elseif ($fvttCfg.mode) { [string]$fvttCfg.mode } else { 'gm' }
+if ($effMode -eq 'pl') {
+  throw 'PL_MODE_BLOCKED 当前处于 PL（玩家）模式（mode=pl），严禁调用 GM/副 DM 脚本！请改用 fvtt-pl-mode，或先切回 DM 身份（fvtt-mode.ps1 -Mode dm）。'
+}
 if (-not $fvttCfg.targetUrl) {
   throw 'FVTT 连接未配置：在项目根放 .fvtt-assistant.json（字段见 config.example.json），或设置 FVTT_TARGET_URL / FVTT_CDP_PORT 环境变量。'
 }

@@ -1,4 +1,4 @@
-#requires -Version 7
+﻿#requires -Version 7
 <#
   PL 模式：执行某个推荐选项（「一键执行」的后半段）。
   只有玩家明确同意后才允许带 -Confirm；不带 -Confirm 时只校验并打印计划（exit 3），不写世界。
@@ -21,7 +21,6 @@ param(
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'fvtt-pl-common.ps1')
 
-$identity = Get-PlIdentity
 if ($RecId -notmatch '^r-[A-Za-z0-9]{4,32}$') { throw 'PL_BAD_RECID 推荐 id 格式非法。' }
 $recDir = Join-Path $script:FvttPlStateDir 'recommendations'
 $recPath = Join-Path $recDir ($RecId + '.json')
@@ -29,6 +28,10 @@ if (-not (Test-Path -LiteralPath $recPath)) { throw ("PL_REC_NOT_FOUND {0}" -f $
 $rec = Get-Content -Raw -LiteralPath $recPath | ConvertFrom-Json -AsHashtable -Depth 40
 function Save-Rec { Write-PlJsonFile $recPath $rec }
 function Test-Expired { [datetime]::Parse([string]$rec.expiresAt, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::RoundtripKind) -lt (Get-Date) }
+
+$live = Invoke-PlDebugEval 'live.js'
+if ($live.ready -eq $false) { throw 'FOUNDRY_NOT_READY Foundry 页面尚未 ready；请确认浏览器里的游戏页已就绪。' }
+$identity = [pscustomobject]@{ userId = $live.userId; name = $live.userName; isGM = ($live.isGM -eq $true) }
 
 if ([string]$rec.userId -ne [string]$identity.userId) { throw ("PL_REC_OTHER_USER 这份推荐属于另一个账号，拒绝执行。") }
 switch ([string]$rec.status) {
@@ -54,7 +57,6 @@ if (-not ($opt.executable -eq $true)) {
 $ops = @($opt.ops)
 if ($ops.Count -lt 1) { throw 'PL_REC_INVALID 选项没有 ops。' }
 
-$live = Invoke-PlDebugEval 'live.js'
 $staleReason = ''
 if ([string]$live.userId -ne [string]$identity.userId) { $staleReason = 'user-changed' }
 elseif (-not $live.battleId) { $staleReason = 'combat-ended' }
@@ -77,10 +79,20 @@ $avail = @($turn.actor.availableActionIds | ForEach-Object { [string]$_ })
 $sceneIds = @($live.sceneTokens | ForEach-Object { [string]$_.tokenId })
 $names = @{}
 foreach ($t in @($live.sceneTokens)) { $names[[string]$t.tokenId] = [string]$t.name }
-$bc = Get-PlBattleContext
+$bc = Get-PlBattleActionsCached -BattleId ([string]$rec.battleId) -MyTokenIds @([string]$rec.tokenId)
 $myCombatant = @($bc.combatants | Where-Object { [string]$_.tokenId -eq [string]$rec.tokenId }) | Select-Object -First 1
 $actionInfo = @{}
 if ($myCombatant) { foreach ($a in @($myCombatant.actions)) { $actionInfo[[string]$a.id] = $a } }
+if ($bc.fromCache) {
+  $missAction = $false
+  foreach ($op in $ops) { if (-not $actionInfo.ContainsKey([string]$op.actionId)) { $missAction = $true; break } }
+  if ($missAction) {
+    $bc = Get-PlBattleActionsCached -BattleId ([string]$rec.battleId) -MyTokenIds @([string]$rec.tokenId) -Refresh
+    $myCombatant = @($bc.combatants | Where-Object { [string]$_.tokenId -eq [string]$rec.tokenId }) | Select-Object -First 1
+    $actionInfo = @{}
+    if ($myCombatant) { foreach ($a in @($myCombatant.actions)) { $actionInfo[[string]$a.id] = $a } }
+  }
+}
 $planLines = @()
 $idx = 0
 foreach ($op in $ops) {
@@ -97,14 +109,21 @@ foreach ($op in $ops) {
 
 Write-Output ("PL_EXEC PLAN rec={0} option={1} label=`"{2}`" battle={3} R{4} i{5} token={6} name=`"{7}`" ops={8}" -f $RecId, $opt.id, $opt.label, $rec.battleId, $rec.round, $rec.turnIndex, $rec.tokenId, $rec.activeName, $ops.Count)
 $planLines | ForEach-Object { Write-Output $_ }
+if ($live.activeHp -and $null -ne $live.activeHp.value -and [int]$live.activeHp.value -le 0) {
+  Write-Output ("PL_WARN_ZERO_HP 当前角色 HP={0}，请先核对死亡豁免或倒地状态。" -f $live.activeHp.value)
+}
+if (@($live.openDialogs).Count -gt 0) {
+  Write-Output ("PL_WARN_DIALOGS 页面存在待处理弹窗: {0}（建议先处理弹窗，否则 execute-turn 可能超时）" -f ((@($live.openDialogs)) -join ', '))
+}
 if ($DryRun) { Write-Output 'PL_EXEC DRYRUN 仅预检，未写入世界。'; exit 0 }
 if (-not $Confirm) { Write-Output 'PL_EXEC NEEDS_CONFIRM 尚未执行任何动作。把方案给玩家看；玩家明确同意后加 -Confirm 重跑。'; exit 3 }
 
 # ---- 从这里开始写世界 ----
 $rec.status = 'executing'; $rec.startedAt = (Get-Date).ToString('o'); Save-Rec
-$before = [ordered]@{ battleId = $live.battleId; round = $live.round; turnIndex = $live.turnIndex; activeTokenId = $live.activeTokenId; activeHp = $live.activeHp; resources = $live.resources; targetsHp = @($live.sceneTokens | ForEach-Object { [ordered]@{ tokenId = $_.tokenId; name = $_.name; hp = $_.hp; defeated = $_.defeated } }) }
+$before = [ordered]@{ battleId = $live.battleId; round = $live.round; turnIndex = $live.turnIndex; activeTokenId = $live.activeTokenId; activeHp = $live.activeHp; resources = $live.resources; targetsHp = @($live.sceneTokens | ForEach-Object { [ordered]@{ tokenId = $_.tokenId; name = $_.name; observable = $_.observable; hp = $_.hp; barPct = $_.barPct; defeated = $_.defeated } }) }
 $results = @()
 $failed = $false; $uncertain = $false; $failMsg = ''
+$completedOps = 0
 $i = 0
 foreach ($op in $ops) {
   $i++
@@ -120,14 +139,20 @@ foreach ($op in $ops) {
   }
   $status = if ($resp -and $resp.status) { [string]$resp.status } else { 'unknown' }
   $results += [ordered]@{ op = $i; actionId = $spec.actionId; status = $status; response = $resp }
-  if ($status -eq 'completed') { continue }
+  if ($status -eq 'completed') { $completedOps++; continue }
   $msg = ''
   if ($resp) {
     if ($resp.message) { $msg = [string]$resp.message }
     elseif ($resp.code) { $msg = [string]$resp.code }
   }
-  if ($status -in @('partial', 'indeterminate', 'unknown')) { $uncertain = $true } else { $failed = $true }
-  $failMsg = ("op#{0} status={1} {2}" -f $i, $status, $msg)
+  if ($status -in @('partial', 'indeterminate', 'unknown') -or $completedOps -gt 0) {
+    $uncertain = $true
+    $partNote = if ($completedOps -gt 0 -and $status -notin @('partial', 'indeterminate', 'unknown')) { " (前 $completedOps 个 op 已生效，属部分执行，勿重放整份推荐)" } else { '' }
+    $failMsg = ("op#{0} status={1} {2}{3}" -f $i, $status, $msg, $partNote)
+  } else {
+    $failed = $true
+    $failMsg = ("op#{0} status={1} {2}" -f $i, $status, $msg)
+  }
   break
 }
 
@@ -163,15 +188,24 @@ if ($post) {
   Write-Output ("PL AFTER battle={0} R{1} i{2} active={3}" -f $post.battleId, $post.round, $post.turnIndex, $act)
   foreach ($t in @($post.sceneTokens)) {
     $bt = @($before.targetsHp | Where-Object { $_.tokenId -eq $t.tokenId }) | Select-Object -First 1
-    $prev = if ($bt) { $bt.hp.value } else { '?' }
-    $tmp = if ([int]$t.hp.temp -gt 0) { "+$($t.hp.temp)" } else { '' }
-    Write-Output ("  HP {0} [{1}]: {2}->{3}/{4}{5}{6}" -f $t.name, $t.tokenId, $prev, $t.hp.value, $t.hp.max, $tmp, $(if ($t.defeated) { ' DEFEATED' } else { '' }))
+    if ($t.observable -and $t.hp) {
+      $prev = if ($bt -and $bt.hp) { $bt.hp.value } else { '?' }
+      $tmp = if ([int]$t.hp.temp -gt 0) { "+$($t.hp.temp)" } else { '' }
+      Write-Output ("  HP {0} [{1}]: {2}->{3}/{4}{5}{6}" -f $t.name, $t.tokenId, $prev, $t.hp.value, $t.hp.max, $tmp, $(if ($t.defeated) { ' DEFEATED' } else { '' }))
+    } elseif ($null -ne $t.barPct) {
+      $prevBar = if ($bt -and $null -ne $bt.barPct) { "~$($bt.barPct)%" } else { '?' }
+      Write-Output ("  BAR {0} [{1}]: {2}->~{3}%{4}" -f $t.name, $t.tokenId, $prevBar, $t.barPct, $(if ($t.defeated) { ' DEFEATED' } else { '' }))
+    } else {
+      Write-Output ("  TARGET {0} [{1}]: hp=hidden{2}" -f $t.name, $t.tokenId, $(if ($t.defeated) { ' DEFEATED' } else { '' }))
+    }
   }
   if ($post.activeHp) {
     $sp = @(); if ($post.resources.spells) { foreach ($p in $post.resources.spells.PSObject.Properties) { $sp += ("{0}={1}/{2}" -f $p.Name, $p.Value.value, $p.Value.max) } }
     $rs = @(); if ($post.resources.resources) { foreach ($p in $post.resources.resources.PSObject.Properties) { $rs += ("{0}({1})={2}/{3}" -f $p.Name, $p.Value.label, $p.Value.value, $p.Value.max) } }
+    $iu = @(); foreach ($u in @($post.resources.itemUses)) { if ($u -and $u.max) { $iu += ("{0}={1}/{2}" -f $u.name, $u.value, $u.max) } }
     $conc = if ($post.resources.concentration) { [string]$post.resources.concentration } else { '-' }
-    Write-Output ("PL ME hp={0}/{1} temp={2} spells=[{3}] res=[{4}] conc={5}" -f $post.activeHp.value, $post.activeHp.max, $post.activeHp.temp, ($sp -join ' '), ($rs -join ' '), $conc)
+    $iuPart = if ($iu.Count) { " uses=[" + ($iu -join ', ') + "]" } else { '' }
+    Write-Output ("PL ME hp={0}/{1} temp={2} spells=[{3}] res=[{4}]{5} conc={6}" -f $post.activeHp.value, $post.activeHp.max, $post.activeHp.temp, ($sp -join ' '), ($rs -join ' '), $iuPart, $conc)
   }
 }
 Write-Output ("RECEIPT {0}" -f $receiptPath)

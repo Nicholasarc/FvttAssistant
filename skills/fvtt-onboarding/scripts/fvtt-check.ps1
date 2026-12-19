@@ -1,4 +1,4 @@
-#requires -Version 7
+﻿#requires -Version 7
 <#
   只读体检：FVTT 套组接入是否可用。
   只读本地配置/环境，并调用只读的 CLI 命令（tabs / doctor / world-info / debug-eval 读模块清单）；
@@ -162,7 +162,7 @@ if ($LocalOnly) {
         $hasFoundryTab = $true
         Add-Result 'CDP' 'PASS' ("调试 Chrome 可达，匹配 Foundry 标签页 {0} 个: {1}" -f $foundry.Count, (Short (($foundry | ForEach-Object { "$($_.title)" }) -join ' / ') 120))
       } elseif ($login.Count -ge 1) {
-        $loginWho = if ($mode -eq 'pl') { '请玩家本人在其已登录的浏览器窗口里用玩家（非 GM）账号登录（不另开窗口、不换账号）' } else { '请在这个调试窗口里用 GM 账号自行登录' }
+        $loginWho = if ($mode -eq 'pl') { '请在弹出的专用调试 Chrome 窗口里用你的玩家账号登录' } else { '请在这个调试窗口里用 GM 账号自行登录' }
         Add-Result 'CDP' 'FAIL' ("页面停在登录页：{0}，然后重跑体检" -f $loginWho)
       } else {
         $pageTabs = @($tabs | Where-Object { $_.type -eq 'page' })
@@ -171,7 +171,7 @@ if ($LocalOnly) {
       }
     } else {
       $msg = if ($rt.Json -and $rt.Json.error) { "$($rt.Json.error.code): $($rt.Json.error.message)" } else { Short $rt.Raw 240 }
-      $tabsHint = if ($mode -eq 'pl') { 'PL 模式不启动、不新建浏览器窗口：请确认玩家本人已登录的浏览器已开放调试端口 {0}（只监听 127.0.0.1）。' } else { '检查调试 Chrome 是否用 --remote-debugging-port={0} 启动、是否只监听 127.0.0.1。可运行 fvtt-launch-chrome.ps1。' }
+      $tabsHint = if ($mode -eq 'pl') { '可运行 fvtt-launch-chrome.ps1 启动 PL 专用调试 Chrome（端口 {0}，独立 profile，不影响日常浏览器）。' } else { '检查调试 Chrome 是否用 --remote-debugging-port={0} 启动、是否只监听 127.0.0.1。可运行 fvtt-launch-chrome.ps1。' }
       Add-Result 'CDP' 'FAIL' (("tabs 失败：{0}。" -f $msg) + ($tabsHint -f $cdpPort))
     }
   } catch {
@@ -188,7 +188,7 @@ if ($LocalOnly) {
         Add-Result 'Foundry' $(if ($wi.ready -eq $true) { 'PASS' } else { 'FAIL' }) ("ready={0}  Foundry={1}  系统={2} {3}  世界={4}" -f $wi.ready, $wi.foundryVersion, $wSys.id, $wSys.version, $wWorld.title)
         if ($wUser) {
           if ($wUser.isGM -eq $true) {
-            Add-Result '账号' 'WARN' "当前用户 $($wUser.name) 是 GM（身份声明=PL）。不会因此拒绝：实际可写范围由 Foundry 账号权限决定；PL 流程通常面向非 GM 玩家。"
+            Add-Result '账号' 'FAIL' "当前用户 $($wUser.name) 是 GM：PL 模式严禁使用 GM 账号！请在 PL 专用窗口切换为玩家（非 GM）账号，或改用 DM 身份。"
           } else {
             Add-Result '账号' 'PASS' "当前用户 $($wUser.name) 是玩家（非 GM）"
           }

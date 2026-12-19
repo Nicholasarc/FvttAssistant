@@ -1,4 +1,4 @@
-#requires -Version 7
+﻿#requires -Version 7
 <#
   起一个专用调试 Chrome（独立 user-data-dir + 本地 CDP 端口），打开 FVTT 游戏页。
   硬规则：只起自己的独立进程/窗口，不复用、不关闭用户的日常浏览器。
@@ -72,9 +72,6 @@ if ($cfgPath) {
 }
 
 $mode = if ($env:FVTT_MODE) { [string]$env:FVTT_MODE } elseif ($cfg -and $cfg.mode) { [string]$cfg.mode } else { 'gm' }
-if ($mode -eq 'pl') {
-  throw 'PL 模式（mode=pl）禁止启动新的调试 Chrome 窗口/profile：请直接连接玩家本人已登录的浏览器（非 GM 账号），不要另开窗口。见 PL-MODE.md / fvtt-pl-mode。'
-}
 
 if (-not $TargetUrl) { $TargetUrl = if ($cfg -and $cfg.targetUrl) { [string]$cfg.targetUrl } else { '' } }
 if (-not $CdpPort -or $CdpPort -le 0) { $CdpPort = if ($cfg -and $cfg.cdpPort) { [int]$cfg.cdpPort } else { 9333 } }
@@ -89,7 +86,10 @@ $chrome = Find-ChromeExe $ChromePath
 if (-not $chrome) {
   throw '找不到 Chrome。用 -ChromePath 指定 chrome.exe 的完整路径，或设置环境变量 FVTT_CHROME。'
 }
-if (-not $UserDataDir) { $UserDataDir = Join-Path $env:USERPROFILE '.fvtt-assistant\chrome-profile' }
+if (-not $UserDataDir) {
+  $profName = if ($mode -eq 'pl') { 'chrome-profile-pl' } else { 'chrome-profile' }
+  $UserDataDir = Join-Path $env:USERPROFILE ('.fvtt-assistant\' + $profName)
+}
 $UserDataDir = [System.IO.Path]::GetFullPath($UserDataDir)
 
 $argList = @(
@@ -114,13 +114,21 @@ if ($DryRun) {
 
 if (Test-TcpPort $CdpPort) {
   Write-Output ("[复用] 127.0.0.1:{0} 已有进程在监听，不重复拉起 Chrome。若它不是本套组的专用调试 Chrome，请换成别的 cdpPort 或先关闭那个进程。" -f $CdpPort)
-  Write-Output '      确认该窗口已用 GM 账号登录后，运行 fvtt-check.ps1 体检。'
+  if ($mode -eq 'pl') {
+    Write-Output '      确认该窗口已用你的玩家账号登录后，运行 fvtt-check.ps1 或 fvtt-pl-status.ps1。'
+  } else {
+    Write-Output '      确认该窗口已用 GM 账号登录后，运行 fvtt-check.ps1 体检。'
+  }
   exit 0
 }
 
 if (-not (Test-Path -LiteralPath $UserDataDir)) { New-Item -ItemType Directory -Force -Path $UserDataDir | Out-Null }
 Start-Process -FilePath $chrome -ArgumentList $argList | Out-Null
-Write-Output ("[已启动] 专用调试 Chrome（profile 目录: {0}）" -f $UserDataDir)
+Write-Output ("[已启动] 专用调试 Chrome（mode={0}，profile 目录: {1}）" -f $mode, $UserDataDir)
 Write-Output ("          调试端口 127.0.0.1:{0}，已打开 {1}" -f $CdpPort, $TargetUrl)
-Write-Output '          请在这个新窗口里用 GM 账号自行登录（密码不要发给 agent）。进入游戏画面后运行 fvtt-check.ps1。'
+if ($mode -eq 'pl') {
+  Write-Output '          请在这个新窗口里用你的玩家账号登录并直接在此游玩（密码不要发给 agent，也不用再开日常浏览器重复登录同一账号）。进入游戏画面后即可挂起 PL 监听。'
+} else {
+  Write-Output '          请在这个新窗口里用 GM 账号自行登录（密码不要发给 agent）。进入游戏画面后运行 fvtt-check.ps1。'
+}
 Write-Output '          提示：如果窗口里已经是旧会话但 tabs 连不上，请把整个专用 Chrome 窗口关掉后重跑本脚本；不要动日常浏览器。'

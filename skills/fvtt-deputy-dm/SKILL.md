@@ -161,7 +161,7 @@ pwsh -File "$s\fvtt-deputy-aoe.ps1" -SourceTokenId <id> -ItemName "<AoE 法术�
 ## 6. 0 HP / 濒死 / defeated
 
 - 实测：`applyDamage` 打到 0 HP 时，NPC 的 combatant `defeated` 不一定自动变 true（案例里 HP0 仍留先攻表、被 watcher 误触发）。**用 `fvtt-ledger.ps1 -Action sync`**：对 `actor.type==="npc"` 且 HP≤0 的 combatant 设 `defeated=true`（玩家角色不改）。`fvtt-deputy-action.ps1` 与 `fvtt-deputy-template.ps1` 成功结算后**自动**调用 `D.syncDefeated` 并记 `defeat-sync` 事件（2026-12-19 加，见 §10）；也可随时手动 `fvtt-ledger.ps1 -Action sync`（`reconcile` 仍手动跑）。
-- runner v2 已有逻辑：轮到 HP≤0 的 token 时 `SKIP[...] -> next-turn`。watcher 在 HP0 仍可能触发 → 醒来先读 state 判断。
+- runner 仅对 HP≤0 的 **NPC** 且双方仍有存活战力时自动 `SKIP[...] -> next-turn`；遇到 HP≤0 的玩家角色（`character`）会由 Guard 抛 `CHECK_DEATH_SAVE` 暂停处理死亡豁免。watcher 在 HP0 仍可能触发 → 醒来先读 state 判断。
 - 玩家 0 HP：不要擅自判死。`fvtt-deputy-manual.ps1 -Mode deathsave -TokenId <id>` 调原生 `actor.rollDeathSave({})`：实测返回并把 `system.attributes.death.failure` 0→1、聊天卡由系统发出；回读 HP/death 状态并记 `manual-deathsave` 事件。死亡豁免的规则效果（20 回 1 HP、3 成功稳定、3 失败死亡）由原生方法处理。
 - 谨慎：`-Mode set-hp -Amount 0` 只是直接写 HP，不会自动加状态/触发死亡流程；测 death save 用测试 token 的 data，不碰玩家真卡。
 

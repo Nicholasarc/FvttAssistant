@@ -1,7 +1,9 @@
-#requires -Version 7
+﻿#requires -Version 7
 <#
   PL 模式：登记一份战术推荐（只读校验 + 落本地状态，不写 Foundry）。
-  用法: pwsh -File fvtt-pl-recommend.ps1 -File .tmp\pl-rec.json [-TtlSec 900]
+  用法:
+    pwsh -File fvtt-pl-recommend.ps1 -File .tmp\pl-rec.json [-TtlSec 900] [-RefreshActions]
+    pwsh -File fvtt-pl-recommend.ps1 -Json '{"summary":"...","options":[...]}' [-TtlSec 900]
   -File 结构:
     {
       "summary": "可选：一句话局势",
@@ -18,19 +20,25 @@
         目标 token 必须在当前场景。脚本只登记，不执行任何动作。
 #>
 param(
-  [Parameter(Mandatory = $true)][string]$File,
+  [string]$File = '',
+  [string]$Json = '',
   [int]$TtlSec = 900,
   [int]$MaxOptions = 6,
-  [int]$MaxOps = 8
+  [int]$MaxOps = 8,
+  [switch]$RefreshActions
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'fvtt-pl-common.ps1')
 
-$identity = Get-PlIdentity
+if (-not $File -and -not $Json) { throw 'PL_REC_INVALID 请提供 -File 或 -Json。' }
+if ($File -and $Json) { throw 'PL_REC_INVALID 不能同时传 -File 与 -Json。' }
+
 $live = Invoke-PlDebugEval 'live.js'
+if ($live.ready -eq $false) { throw 'FOUNDRY_NOT_READY Foundry 页面尚未 ready；请确认浏览器里的游戏页已就绪。' }
 if (-not $live.battleId -or $live.started -ne $true) { throw 'PL_NO_ACTIVE_COMBAT 当前没有进行中的战斗。' }
 if ($live.activeIsMine -ne $true) { throw 'PL_NOT_MY_TURN 现在不是您的回合；等 fvtt-pl-watch 唤醒后再推荐。' }
 if ($live.round -eq $null -or $live.turnIndex -eq $null) { throw 'PL_BAD_TURN_STATE 缺少 round/turn。' }
+$identity = [pscustomobject]@{ userId = $live.userId; name = $live.userName; isGM = ($live.isGM -eq $true) }
 
 $turn = Get-PlTurnContext
 if ($turn.ended -or -not $turn.battleId) { throw 'PL_NO_ACTIVE_COMBAT' }
@@ -38,24 +46,46 @@ if ([string]$turn.battleId -ne [string]$live.battleId -or [string]$turn.turn.tok
   throw 'PL_TURN_CHANGED 实时回合已变化，请重读 fvtt-pl-status.ps1 后再推荐。'
 }
 $avail = @($turn.actor.availableActionIds | ForEach-Object { [string]$_ })
-$bc = Get-PlBattleContext
-$myCombatant = @($bc.combatants | Where-Object { [string]$_.tokenId -eq [string]$live.activeTokenId }) | Select-Object -First 1
-$immediate = @{}
-if ($myCombatant) {
-  foreach ($a in @($myCombatant.actions)) {
-    $ex = [string]$a.input.execution
-    if ($a.input.supported -eq $true -and $ex -eq 'immediate') { $immediate[[string]$a.id] = $a }
+$rawText = if ($Json) { $Json } else { Get-Content -Raw -LiteralPath (Resolve-Path -LiteralPath $File).Path }
+$raw = $rawText | ConvertFrom-Json -AsHashtable -Depth 30
+if ($raw -isnot [System.Collections.IDictionary]) { throw 'PL_REC_INVALID 顶层必须是 JSON 对象。' }
+if (-not $raw.Contains('options')) { throw 'PL_REC_INVALID 缺少 options。' }
+$rawOptions = @($raw.options)
+
+function Get-ImmediateMap([switch]$ForceRefresh) {
+  $bc = Get-PlBattleActionsCached -BattleId ([string]$live.battleId) -MyTokenIds @([string]$live.activeTokenId) -Refresh:$ForceRefresh
+  $myCb = @($bc.combatants | Where-Object { [string]$_.tokenId -eq [string]$live.activeTokenId }) | Select-Object -First 1
+  $map = @{}
+  if ($myCb) {
+    foreach ($a in @($myCb.actions)) {
+      $ex = [string]$a.input.execution
+      if ($a.input.supported -eq $true -and $ex -eq 'immediate') { $map[[string]$a.id] = $a }
+    }
   }
+  return [pscustomobject]@{ Map = $map; FromCache = $bc.fromCache }
 }
+$immRes = Get-ImmediateMap -ForceRefresh:$RefreshActions
+$immediate = $immRes.Map
+# 若命中缓存但某个待推荐的合法 actionId 不在缓存中，自动强刷一次（防止战斗中刚切换装备/法术）
+if ($immRes.FromCache) {
+  $needRefresh = $false
+  foreach ($ro in $rawOptions) {
+    if ($ro -is [System.Collections.IDictionary] -and $ro.executable -eq $true -and $ro.Contains('ops')) {
+      foreach ($rop in @($ro.ops)) {
+        $aidCheck = if ($rop -is [System.Collections.IDictionary] -and $rop.actionId) { [string]$rop.actionId } else { '' }
+        if ($aidCheck -and ($avail -contains $aidCheck) -and (-not $immediate.ContainsKey($aidCheck))) { $needRefresh = $true; break }
+      }
+    }
+    if ($needRefresh) { break }
+  }
+  if ($needRefresh) { $immediate = (Get-ImmediateMap -ForceRefresh).Map }
+}
+
 $sceneIds = @($live.sceneTokens | ForEach-Object { [string]$_.tokenId })
 $optKeys = @('id', 'label', 'rationale', 'risk', 'executable', 'ops', 'manual')
 $opKeys = @('actionId', 'targetTokenIds', 'input')
 $inputKeys = @('attackRollMode', 'spellLevel', 'declaredRiders', 'selections', 'allocation', 'targetSpec')
 
-$raw = Get-Content -Raw -LiteralPath (Resolve-Path -LiteralPath $File).Path | ConvertFrom-Json -AsHashtable -Depth 30
-if ($raw -isnot [System.Collections.IDictionary]) { throw 'PL_REC_INVALID 顶层必须是 JSON 对象。' }
-if (-not $raw.Contains('options')) { throw 'PL_REC_INVALID 缺少 options。' }
-$rawOptions = @($raw.options)
 if ($rawOptions.Count -lt 1 -or $rawOptions.Count -gt $MaxOptions) { throw ("PL_REC_INVALID options 数量需在 1..{0}" -f $MaxOptions) }
 if ($TtlSec -lt 30 -or $TtlSec -gt 7200) { throw 'PL_BAD_TTL TtlSec 需在 30..7200。' }
 
@@ -133,6 +163,12 @@ Write-PlJsonFile $recPath $rec
 Write-PlJsonFile (Join-Path $script:FvttPlStateDir 'latest.json') $rec
 
 Write-Output ("PL_REC id={0} battle={1} R{2} i{3} token={4} name=`"{5}`" expires={6}" -f $recId, $rec.battleId, $rec.round, $rec.turnIndex, $rec.tokenId, $rec.activeName, $rec.expiresAt)
+if ($live.activeHp -and $null -ne $live.activeHp.value -and [int]$live.activeHp.value -le 0) {
+  Write-Output ("PL_WARN_ZERO_HP 当前角色 HP={0}，若为玩家角色请优先核对死亡豁免，不要直接一键执行普通动作。" -f $live.activeHp.value)
+}
+if (@($live.openDialogs).Count -gt 0) {
+  Write-Output ("PL_WARN_DIALOGS 页面存在待处理弹窗: {0}" -f ((@($live.openDialogs)) -join ', '))
+}
 foreach ($o in $options) {
   if ($o.executable) {
     $names = @($o.ops | ForEach-Object { $a = $immediate[$_.actionId]; if ($a) { $a.name } else { $_.actionId } })
