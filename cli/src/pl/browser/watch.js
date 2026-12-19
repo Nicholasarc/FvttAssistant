@@ -6,6 +6,28 @@ const skipOnDeckKey = arg?.skipOnDeckKey ? String(arg.skipOnDeckKey) : "";
 const waitMs = Number(arg?.waitMs ?? 0);
 const enableOnDeck = arg?.enableOnDeck !== false;
 const notifyToast = arg?.notifyToast !== false;
+const standby = arg?.standby === true;
+let lastRound = Number.isInteger(arg?.lastRound) ? Number(arg.lastRound) : null;
+let lastTurn = Number.isInteger(arg?.lastTurn) ? Number(arg.lastTurn) : null;
+let sawRewind = false;
+let rewindFromRound = null;
+let rewindFromTurn = null;
+
+function parseTurnKey(k) {
+  if (!k || typeof k !== "string") return null;
+  const parts = k.split(":");
+  if (parts.length < 4) return null;
+  const r = Number.parseInt(parts[1], 10);
+  const t = Number.parseInt(parts[2], 10);
+  if (!Number.isFinite(r) || !Number.isFinite(t)) return null;
+  return { battleId: parts[0], round: r, turn: t, tokenId: parts.slice(3).join(":") };
+}
+
+function cmpPos(r1, t1, r2, t2) {
+  if (r1 !== r2) return r1 < r2 ? -1 : 1;
+  if (t1 !== t2) return t1 < t2 ? -1 : 1;
+  return 0;
+}
 
 function inspect() {
   if (game?.ready !== true) {
@@ -25,8 +47,32 @@ function inspect() {
   try { mine = !!(active && activeDoc && activeActor?.isOwner === true); } catch (e) { mine = false; }
 
   const curKey = (c && c.started === true && active?.tokenId) ? `${c.id}:${c.round}:${c.turn}:${active.tokenId}` : "";
+  const curRound = Number.isInteger(c?.round) ? Number(c.round) : null;
+  const curTurn = Number.isInteger(c?.turn) ? Number(c.turn) : null;
+
+  // 检测 DM 手动回退回合序（例如点多了或回头补前一个单位的行动）
+  let rewound = false;
+  if (c && c.started === true && curRound !== null && curTurn !== null) {
+    if (lastRound !== null && lastTurn !== null && cmpPos(curRound, curTurn, lastRound, lastTurn) < 0) {
+      rewound = true;
+      sawRewind = true;
+      rewindFromRound = lastRound;
+      rewindFromTurn = lastTurn;
+    }
+    lastRound = curRound;
+    lastTurn = curTurn;
+  }
+
+  // 仅当回合序严格向前越过 skipTurnKey 时才清除它；回退时不清除，防止 DM 回退后再前进造成重复触发
   if (skipTurnKey && curKey && curKey !== skipTurnKey) {
-    skipTurnKey = "";
+    const parsedSkip = parseTurnKey(skipTurnKey);
+    if (parsedSkip && curRound !== null && curTurn !== null && String(c?.id ?? "") === parsedSkip.battleId) {
+      if (cmpPos(curRound, curTurn, parsedSkip.round, parsedSkip.turn) > 0) {
+        skipTurnKey = "";
+      }
+    } else if (!rewound) {
+      skipTurnKey = "";
+    }
   }
 
   // 检查「前一位正在行动，下一位就轮到我」（仅在 >=3 名参战者的多人团战中触发）
@@ -62,12 +108,19 @@ function inspect() {
     name: activeDoc ? (active.name ?? activeDoc.name ?? null) : null,
     mine, activeTokenOnScene: !!activeDoc,
     curKey, skipTurnKey,
+    rewound: rewound || sawRewind,
+    prevRound: rewindFromRound,
+    prevTurn: rewindFromTurn,
     onDeck, onDeckKey, nextTokenId, nextName, combatantCount
   };
 }
 
 function classify(st) {
   if (st.ready === false) return "not_ready";
+  if (standby) {
+    if (st.battleId && st.started === true) return "battle_started";
+    return null;
+  }
   if (battleId) {
     if (!st.battleId) return "ended";
     if (String(st.battleId) !== battleId) return "battle_changed";

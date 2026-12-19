@@ -69,6 +69,9 @@ const tokens = docs.filter(d => d.actor).map(d => {
     actorUuid: observable ? (a.uuid ?? null) : null,
     actorType: observable ? (a.type ?? null) : null,
     mine, observable, linked: d.actorLink !== false,
+    disposition: Number.isFinite(Number(d.disposition)) ? Number(d.disposition) : -2,
+    hasPlayerOwner: a.hasPlayerOwner === true,
+    isCharacter: a.type === "character",
     // 防超游：未获 OBSERVER/OWNER 权限的单位绝不泄露精确 HP 与 AC
     hp: observable ? { value: hpRaw.value ?? null, max: hpRaw.max ?? null, temp: hpRaw.temp ?? 0 } : null,
     barPct: observable ? null : plPublicBarPct(d, a),
@@ -138,7 +141,8 @@ return {
   distances,
   tokens: tokens.map(t => ({
     tokenId: t.tokenId, name: t.name, actorId: t.actorId, mine: t.mine, observable: t.observable,
-    linked: t.linked, actorType: t.actorType, hp: t.hp, barPct: t.barPct, ac: t.ac,
+    linked: t.linked, actorType: t.actorType, disposition: t.disposition, hasPlayerOwner: t.hasPlayerOwner, isCharacter: t.isCharacter,
+    hp: t.hp, barPct: t.barPct, ac: t.ac,
     conditions: t.conditions, col: t.col, row: t.row, initiative: t.initiative, defeated: t.defeated, inCombat: t.inCombat
   }))
 };

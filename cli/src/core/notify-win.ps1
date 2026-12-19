@@ -11,8 +11,11 @@ param(
   [string]$BodyB64 = '',
   [string]$TagB64 = '',
   [string]$MatchTitleB64 = '',
+  [string]$RecId = '',
+  [string]$OptionsJsonB64 = '',
+  [string]$SelectionFile = '',
   [ValidateSet('on_deck', 'my_turn', 'info')][string]$Kind = 'on_deck',
-  [int]$DurationMs = 8000,
+  [int]$DurationMs = 30000,
   [double]$TargetRmsDb = -14.0,
   [switch]$Silent
 )
@@ -27,6 +30,17 @@ $titleText = Decode-Utf8B64 $TitleB64 $Title
 $bodyText = Decode-Utf8B64 $BodyB64 $Body
 $tagText = Decode-Utf8B64 $TagB64 $Tag
 $matchTitle = Decode-Utf8B64 $MatchTitleB64 ''
+$optionsJson = Decode-Utf8B64 $OptionsJsonB64 ''
+$panelOptions = @()
+if ($optionsJson) {
+  try {
+    $parsedOpts = $optionsJson | ConvertFrom-Json
+    if ($parsedOpts -is [System.Array]) { $panelOptions = $parsedOpts }
+    elseif ($null -ne $parsedOpts) { $panelOptions = @($parsedOpts) }
+  } catch { $panelOptions = @() }
+}
+$hasPanel = $panelOptions.Count -gt 0
+$winWidth = if ($hasPanel) { 420 } else { 360 }
 if (-not $titleText) { $titleText = 'Your turn is coming up' }
 
 $accentHex = switch ($Kind) {
@@ -176,7 +190,7 @@ $xaml = @"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         Topmost="True" ShowInTaskbar="False" ShowActivated="False"
-        ResizeMode="NoResize" SizeToContent="Height" Width="360"
+        ResizeMode="NoResize" SizeToContent="Height" Width="$winWidth"
         UseLayoutRounding="True" SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="ClearType">
   <Border Margin="12" CornerRadius="12" Background="#F4181C24" BorderBrush="#26FFFFFF" BorderThickness="1">
@@ -191,6 +205,7 @@ $xaml = @"
       <Border Grid.Column="0" Background="$accentHex" CornerRadius="12,0,0,12"/>
       <Grid Grid.Column="1" Margin="14,12,12,13">
         <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
           <RowDefinition Height="Auto"/>
           <RowDefinition Height="Auto"/>
           <RowDefinition Height="Auto"/>
@@ -224,6 +239,7 @@ $xaml = @"
                    FontWeight="SemiBold" Foreground="#F8FAFC" TextWrapping="Wrap" Margin="0,0,8,4"/>
         <TextBlock x:Name="BodyText" Grid.Row="2" FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="12"
                    Foreground="#94A3B8" TextWrapping="Wrap" LineHeight="18"/>
+        <StackPanel x:Name="OptionsPanel" Grid.Row="3" Margin="0,10,0,0" Visibility="Collapsed"/>
       </Grid>
     </Grid>
   </Border>
@@ -237,6 +253,9 @@ $tagEl = $win.FindName('TagText')
 $titleEl = $win.FindName('TitleText')
 $bodyEl = $win.FindName('BodyText')
 $closeBtn = $win.FindName('CloseBtn')
+$optionsPanel = $win.FindName('OptionsPanel')
+$script:panelOutcome = 'dismissed'
+$script:selectedOption = ''
 
 $tagEl.Text = $tagText
 $titleEl.Text = $titleText
@@ -246,8 +265,86 @@ if ($bodyText) {
   $bodyEl.Visibility = 'Collapsed'
 }
 
-$closeBtn.Add_Click({ $win.Close() })
-$win.Add_MouseLeftButtonUp({ $win.Close() })
+if ($hasPanel) {
+  $optionsPanel.Visibility = 'Visible'
+  foreach ($opt in $panelOptions) {
+    $optId = [string]$opt.id
+    $optLabel = [string]$opt.label
+    $optSub = if ($opt.sub) { [string]$opt.sub } else { '' }
+    $isExec = ($opt.executable -eq $true)
+
+    $btn = New-Object System.Windows.Controls.Button
+    $btn.Margin = New-Object System.Windows.Thickness(0, 0, 0, 6)
+    $btn.Padding = New-Object System.Windows.Thickness(10, 8, 10, 8)
+    $btn.HorizontalContentAlignment = 'Stretch'
+    $btn.Cursor = if ($isExec) { 'Hand' } else { 'Arrow' }
+    $btn.Background = if ($isExec) { [System.Windows.Media.BrushConverter]::new().ConvertFromString('#1E293B') } else { [System.Windows.Media.BrushConverter]::new().ConvertFromString('#141821') }
+    $btn.BorderBrush = if ($isExec) { [System.Windows.Media.BrushConverter]::new().ConvertFromString($accentHex) } else { [System.Windows.Media.BrushConverter]::new().ConvertFromString('#334155') }
+    $btn.BorderThickness = New-Object System.Windows.Thickness(1)
+    $btn.Tag = $optId
+
+    $sp = New-Object System.Windows.Controls.StackPanel
+    $headLine = New-Object System.Windows.Controls.TextBlock
+    $headLine.FontFamily = New-Object System.Windows.Media.FontFamily('Microsoft YaHei UI, Segoe UI')
+    $headLine.FontSize = 12.5
+    $headLine.FontWeight = 'SemiBold'
+    $headLine.Foreground = if ($isExec) { [System.Windows.Media.Brushes]::White } else { [System.Windows.Media.BrushConverter]::new().ConvertFromString('#94A3B8') }
+    $badge = if ($isExec) { "[$optId] " } else { "[$optId · 手动] " }
+    $headLine.Text = $badge + $optLabel
+    $headLine.TextWrapping = 'Wrap'
+    [void]$sp.Children.Add($headLine)
+
+    if ($optSub) {
+      $subLine = New-Object System.Windows.Controls.TextBlock
+      $subLine.FontFamily = New-Object System.Windows.Media.FontFamily('Microsoft YaHei UI, Segoe UI')
+      $subLine.FontSize = 11
+      $subLine.Foreground = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#94A3B8')
+      $subLine.Text = $optSub
+      $subLine.TextWrapping = 'Wrap'
+      $subLine.Margin = New-Object System.Windows.Thickness(0, 2, 0, 0)
+      [void]$sp.Children.Add($subLine)
+    }
+
+    $btn.Content = $sp
+    $tmplXaml = @"
+<ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="Button">
+  <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+    <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+  </Border>
+  <ControlTemplate.Triggers>
+    <Trigger Property="IsMouseOver" Value="True">
+      <Setter TargetName="Bd" Property="Background" Value="#263549"/>
+    </Trigger>
+  </ControlTemplate.Triggers>
+</ControlTemplate>
+"@
+    $btn.Template = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader ([xml]$tmplXaml)))
+
+    if ($isExec) {
+      $capturedId = $optId
+      $btn.Add_Click({
+        $script:selectedOption = $this.Tag
+        $script:panelOutcome = 'selected'
+        if ($SelectionFile) {
+          try {
+            $payload = @{ recId = $RecId; optionId = $script:selectedOption; selectedAt = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json -Compress
+            Set-Content -LiteralPath $SelectionFile -Value $payload -Encoding utf8
+          } catch { }
+        }
+        $win.Close()
+      })
+    } else {
+      $btn.IsEnabled = $false
+      $btn.Opacity = 0.72
+    }
+    [void]$optionsPanel.Children.Add($btn)
+  }
+}
+
+$closeBtn.Add_Click({ $script:panelOutcome = 'dismissed'; $win.Close() })
+if (-not $hasPanel) {
+  $win.Add_MouseLeftButtonUp({ $script:panelOutcome = 'dismissed'; $win.Close() })
+}
 
 $win.Add_Loaded({
   try {
@@ -299,6 +396,7 @@ $timer = New-Object System.Windows.Threading.DispatcherTimer
 $timer.Interval = [TimeSpan]::FromMilliseconds([Math]::Max(1500, $DurationMs))
 $timer.Add_Tick({
   $timer.Stop()
+  $script:panelOutcome = 'timeout'
   $win.Close()
 })
 $timer.Start()
@@ -308,3 +406,12 @@ $win.Add_Closed({
   if ($wavStream) { try { $wavStream.Dispose() } catch { } }
 })
 [void]$win.ShowDialog()
+if ($hasPanel) {
+  if ($script:panelOutcome -eq 'selected' -and $script:selectedOption) {
+    Write-Output ("PL_PANEL_SELECT rec={0} option={1}" -f $RecId, $script:selectedOption)
+  } elseif ($script:panelOutcome -eq 'timeout') {
+    Write-Output ("PL_PANEL_TIMEOUT rec={0}" -f $RecId)
+  } else {
+    Write-Output ("PL_PANEL_DISMISSED rec={0}" -f $RecId)
+  }
+}

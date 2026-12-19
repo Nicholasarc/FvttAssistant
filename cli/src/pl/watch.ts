@@ -19,6 +19,9 @@ interface WatchResult {
   nextName?: string | null;
   onDeckKey?: string;
   skipTurnKey?: string;
+  rewound?: boolean;
+  prevRound?: number | null;
+  prevTurn?: number | null;
 }
 
 function sleep(ms: number): Promise<void> {
@@ -38,10 +41,14 @@ export async function runWatchCommand(argv: string[]): Promise<number> {
       'battle-id': { type: 'string', default: '' },
       'skip-turn-key': { type: 'string', default: '' },
       'skip-on-deck-key': { type: 'string', default: '' },
+      'last-round': { type: 'string', default: '' },
+      'last-turn': { type: 'string', default: '' },
       'high-density': { type: 'boolean', default: false },
       'no-on-deck': { type: 'boolean', default: false },
+      'standby': { type: 'boolean', default: false },
       'no-toast': { type: 'boolean', default: false },
       'no-popup': { type: 'boolean', default: false },
+      'popup-ms': { type: 'string', default: '30000' },
       'no-status': { type: 'boolean', default: false },
       timeout: { type: 'string', default: '3600' },
       'interval-ms': { type: 'string', default: '1500' },
@@ -55,7 +62,7 @@ export async function runWatchCommand(argv: string[]): Promise<number> {
 
   if (values.help) {
     console.log(
-      '用法: fvtt-pl watch [--battle-id <id>] [--skip-turn-key <b:r:i:tok>] [--skip-on-deck-key <key>] [--high-density] [--no-on-deck] [--no-toast] [--no-popup] [--timeout 3600] [--chunk-ms 45000]'
+      '用法: fvtt-pl watch [--battle-id <id>] [--standby] [--skip-turn-key <b:r:i:tok>] [--skip-on-deck-key <key>] [--last-round <n>] [--last-turn <n>] [--high-density] [--no-on-deck] [--no-toast] [--no-popup] [--popup-ms 30000] [--timeout 3600] [--chunk-ms 45000]'
     );
     return 0;
   }
@@ -63,6 +70,7 @@ export async function runWatchCommand(argv: string[]): Promise<number> {
   const cfg = loadConfig({ configPath: values.config, requireMode: 'pl', ensurePlDirs: true });
   const battleId = values['battle-id'];
   const timeoutSec = parseIntArg(values.timeout, 3600);
+  const popupMs = Math.max(1500, parseIntArg(values['popup-ms'], 30000));
   const intervalMs = Math.max(100, parseIntArg(values['interval-ms'], 1500));
   const rawChunkMs = parseIntArg(values['chunk-ms'], 45000);
   const effectiveChunkMs = Math.max(500, values['high-density'] ? Math.min(rawChunkMs, 5000) : rawChunkMs);
@@ -73,6 +81,10 @@ export async function runWatchCommand(argv: string[]): Promise<number> {
   let errCount = 0;
   let pendingSkip = values['skip-turn-key'];
   const pendingOnDeckSkip = values['skip-on-deck-key'];
+  let lastRound: number | null = values['last-round'] ? parseIntArg(values['last-round'], NaN) : null;
+  let lastTurn: number | null = values['last-turn'] ? parseIntArg(values['last-turn'], NaN) : null;
+  if (lastRound !== null && !Number.isFinite(lastRound)) lastRound = null;
+  if (lastTurn !== null && !Number.isFinite(lastTurn)) lastTurn = null;
 
   const session = new CdpSession(cfg);
   try {
@@ -90,9 +102,12 @@ export async function runWatchCommand(argv: string[]): Promise<number> {
             battleId,
             skipTurnKey: pendingSkip,
             skipOnDeckKey: pendingOnDeckSkip,
+            lastRound,
+            lastTurn,
             waitMs: waitThis,
             enableOnDeck: !values['no-on-deck'],
-            notifyToast: !values['no-toast']
+            notifyToast: !values['no-toast'],
+            standby: values.standby
           },
           evalTimeout
         );
@@ -100,6 +115,15 @@ export async function runWatchCommand(argv: string[]): Promise<number> {
         if (typeof d?.skipTurnKey === 'string') {
           pendingSkip = d.skipTurnKey;
         }
+        if (typeof d?.round === 'number' && Number.isFinite(d.round)) {
+          lastRound = d.round;
+        }
+        if (typeof d?.index === 'number' && Number.isFinite(d.index)) {
+          lastTurn = d.index;
+        }
+        const rewindTag = d?.rewound
+          ? ` rewound=true prev=R${d?.prevRound ?? '?'}:i${d?.prevTurn ?? '?'}`
+          : '';
 
         switch (String(d?.event ?? '')) {
           case 'not_ready': {
@@ -111,6 +135,12 @@ export async function runWatchCommand(argv: string[]): Promise<number> {
             console.log(`PL_ENDED battle=${battleId}`);
             return 0;
           }
+          case 'battle_started': {
+            console.log(
+              `PL_BATTLE_STARTED battle=${d?.battleId ?? ''} round=${d?.round ?? ''} index=${d?.index ?? ''} token=${d?.tokenId ?? ''} name=${d?.name ?? ''} mine=${d?.mine ? 'yes' : 'no'}`
+            );
+            return 0;
+          }
           case 'battle_changed': {
             console.log(`PL_BATTLE_CHANGED active=${d?.battleId ?? ''} expected=${battleId}`);
             return 0;
@@ -120,13 +150,13 @@ export async function runWatchCommand(argv: string[]): Promise<number> {
             sendDesktopPopup({
               kind: 'my_turn',
               tag: 'FVTT 助手 · 你的回合',
-              title: `轮到 ${who} 行动了！`,
-              body: `第 ${d?.round ?? '?'} 轮已轮到你，查看助手建议或直接出手`,
+              title: `到你的回合了！`,
+              body: `轮到 ${who} 行动（点击卡片可关闭）`,
               matchTitle: session.targetInfo?.title,
-              durationMs: 8000,
+              durationMs: popupMs,
               disabled: values['no-popup']
             });
-            console.log(`PL_MY_TURN round=${d?.round ?? ''} index=${d?.index ?? ''} token=${d?.tokenId ?? ''} name=${d?.name ?? ''}`);
+            console.log(`PL_MY_TURN round=${d?.round ?? ''} index=${d?.index ?? ''} token=${d?.tokenId ?? ''} name=${d?.name ?? ''}${rewindTag}`);
             // 复用已打开的同一条 CDP WS 顺手输出实时状态+缓存动作表，省去 Agent 醒来后额外一轮 status 往返
             if (!values['no-status']) {
               try {
@@ -144,19 +174,31 @@ export async function runWatchCommand(argv: string[]): Promise<number> {
           }
           case 'on_deck': {
             const who = d?.nextName || '你的角色';
-            const cur = d?.name || '前一位';
             sendDesktopPopup({
               kind: 'on_deck',
               tag: 'FVTT 助手 · 预备提醒',
-              title: `即将轮到 ${who} 行动`,
-              body: `${cur} 正在操作，准备出手（点卡片可关闭）`,
+              title: `快轮到你的回合了`,
+              body: `下一位轮到 ${who} 行动（点击卡片可关闭）`,
               matchTitle: session.targetInfo?.title,
-              durationMs: 8000,
+              durationMs: popupMs,
               disabled: values['no-popup']
             });
             console.log(
-              `PL_ON_DECK round=${d?.round ?? ''} index=${d?.index ?? ''} current=${d?.name ?? ''} nextToken=${d?.nextTokenId ?? ''} nextName=${d?.nextName ?? ''} onDeckKey=${d?.onDeckKey ?? ''}`
+              `PL_ON_DECK round=${d?.round ?? ''} index=${d?.index ?? ''} current=${d?.name ?? ''} nextToken=${d?.nextTokenId ?? ''} nextName=${d?.nextName ?? ''} onDeckKey=${d?.onDeckKey ?? ''}${rewindTag}`
             );
+            // 复用同一条 CDP WS 在 t-1 回合顺手输出状态/偏好/战术简报/动作表，方便助手提前完成战术主体评估
+            if (!values['no-status']) {
+              try {
+                await printStatusWithSession(cfg, session, {
+                  actions: true,
+                  refreshActions: false,
+                  full: false,
+                  json: false
+                });
+              } catch {
+                // 状态抓取失败不影响 PL_ON_DECK 主事件
+              }
+            }
             return 0;
           }
           case 'keepalive': {

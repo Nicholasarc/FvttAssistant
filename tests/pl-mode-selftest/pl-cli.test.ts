@@ -382,8 +382,13 @@ try {
   r = await runCli(['watch', '--battle-id', 'combat-1', '--timeout', '4']);
   const odKey = (/onDeckKey=([^\s]+)/.exec(r.out) || [])[1] || '';
   check(
-    'C13b 3+ 人团战前一位行动 → PL_ON_DECK + Foundry toast',
-    r.code === 0 && /PL_ON_DECK/.test(r.out) && /nextToken=tok-pc/.test(r.out) && Boolean(odKey) && server.toasts.length >= 1,
+    'C13b 3+ 人团战前一位行动 → PL_ON_DECK + Foundry toast + t-1 状态/简报预取',
+    r.code === 0 &&
+      /PL_ON_DECK/.test(r.out) &&
+      /nextToken=tok-pc/.test(r.out) &&
+      /PL BRIEF party=/.test(r.out) &&
+      Boolean(odKey) &&
+      server.toasts.length >= 1,
     `${r.out} toasts=${JSON.stringify(server.toasts)}`
   );
 
@@ -639,6 +644,138 @@ try {
   check(
     'C29 0HP / 待处理弹窗输出警告',
     r.code === 0 && /PL_WARN_ZERO_HP/.test(r.out) && /PL_WARN_DIALOGS/.test(r.out),
+    r.out
+  );
+
+  // ---- C30: prefs show / set / invalid / status 联动 / reset ----
+  r = await runCli(['prefs', 'show']);
+  check('C30a prefs 未配置时提示 PL_PREFS_UNSET', r.code === 0 && /PL_PREFS_UNSET/.test(r.out), r.out);
+
+  r = await runCli(['prefs', 'set', '--resource', 'invalid_val']);
+  check('C30b prefs 非法参数拒绝', r.code === 1 && /PL_PREFS_INVALID/.test(r.out), r.out);
+
+  r = await runCli([
+    'prefs', 'set',
+    '--resource', 'conserve',
+    '--priority', 'heal_first',
+    '--avoid-friendly-fire', 'true',
+    '--action-panel', 'true',
+    '--notes', '保留1环给Shield'
+  ]);
+  check(
+    'C30c prefs set 保存成功（含 action-panel）',
+    r.code === 0 && /PL_PREFS_SAVED/.test(r.out) && /resource=conserve/.test(r.out) && /priority=heal_first/.test(r.out) && /panel=on/.test(r.out),
+    r.out
+  );
+
+  r = await runCli(['status']);
+  check(
+    'C30d status 自动附带 PL PREFS',
+    r.code === 0 && /PL PREFS resource=conserve priority=heal_first avoidFF=yes panel=on/.test(r.out) && /PL BRIEF party=/.test(r.out),
+    r.out
+  );
+
+  r = await runCli(['prefs', 'reset']);
+  check('C30e prefs reset 清除偏好', r.code === 0 && /PL_PREFS_RESET/.test(r.out), r.out);
+
+  // ---- C31: tactical brief & delta (strict anti-metagame + faction classification) ----
+  resetState();
+  setState((s) => {
+    const foe = s.tokens.find((t: any) => t.id === 'tok-gob');
+    if (foe) {
+      foe.inCombat = true;
+      foe.disposition = -1;
+    }
+    s.tokens.push({
+      id: 'tok-ally-pc',
+      name: '伊芙',
+      actorId: 'actor-ally-missing',
+      x: 100,
+      y: 0,
+      inCombat: true,
+      initiative: 12,
+      defeated: false,
+      disposition: 1
+    });
+  });
+  await runCli(['status']); // 建立 baseline 快照
+  setState((s) => {
+    s.actors[0].system.attributes.hp.value = 18;
+    const foe = s.tokens.find((t: any) => t.id === 'tok-gob');
+    if (foe) {
+      foe.inCombat = true;
+      foe.disposition = -1;
+      foe.defeated = true;
+    }
+  });
+  r = await runCli(['status']);
+  check(
+    'C31 PL BRIEF 与 BRIEF_DELTA 区分友军/敌军、捕获血量变化与敌人倒下且不泄敌方精确 HP',
+    r.code === 0 &&
+      /PL BRIEF party=2\/2/.test(r.out) &&
+      /foes_defeated=1/.test(r.out) &&
+      /BRIEF_DELTA/.test(r.out) &&
+      /newly_defeated=\[/.test(r.out) &&
+      !/\b12\/12\b/.test(r.out),
+    r.out
+  );
+
+  // ---- C32: reverse turn order protection ----
+  resetState();
+  setState((s) => {
+    s.combat.round = 3;
+    s.combat.turn = 0; // PC turn
+  });
+  // DM 从 R4 i0 回退到 R3 i0（skipTurnKey=R3:i0），应被跳过且不重触发
+  r = await runCli([
+    'watch',
+    '--battle-id', 'combat-1',
+    '--skip-turn-key', 'combat-1:3:0:tok-pc',
+    '--last-round', '4',
+    '--last-turn', '0',
+    '--no-popup',
+    '--no-toast',
+    '--timeout', '1',
+    '--chunk-ms', '400'
+  ]);
+  check(
+    'C32a 回合倒序回退到已推荐回合时不重复触发 PL_MY_TURN',
+    r.code === 0 && /PL_TIMEOUT/.test(r.out) && !/PL_MY_TURN/.test(r.out),
+    r.out
+  );
+
+  // DM 从 R4 i0 回退到未推荐的 R3 i0（无 skipTurnKey），应唤醒并标注 rewound=true prev=R4:i0
+  r = await runCli([
+    'watch',
+    '--battle-id', 'combat-1',
+    '--last-round', '4',
+    '--last-turn', '0',
+    '--no-popup',
+    '--no-toast',
+    '--no-status',
+    '--timeout', '2'
+  ]);
+  check(
+    'C32b 回合倒序回退到未跳过回合时标注 rewound=true prev=R4:i0',
+    r.code === 0 && /PL_MY_TURN round=3 index=0 token=tok-pc/.test(r.out) && /rewound=true prev=R4:i0/.test(r.out),
+    r.out
+  );
+
+  // ---- C33: --standby mode detects battle start ----
+  resetState();
+  r = await runCli(['watch', '--standby', '--no-popup', '--no-toast', '--timeout', '2']);
+  check(
+    'C33a --standby 在战斗已开启时立即返回 PL_BATTLE_STARTED',
+    r.code === 0 && /PL_BATTLE_STARTED battle=combat-1/.test(r.out),
+    r.out
+  );
+
+  resetState();
+  setState((s) => { s.combat = null; });
+  r = await runCli(['watch', '--standby', '--no-popup', '--no-toast', '--timeout', '1', '--chunk-ms', '400']);
+  check(
+    'C33b --standby 无战斗时安静待机直到超时（PL_TIMEOUT）',
+    r.code === 0 && /PL_TIMEOUT/.test(r.out) && !/PL_BATTLE_STARTED/.test(r.out),
     r.out
   );
 } finally {

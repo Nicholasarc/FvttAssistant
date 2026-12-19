@@ -1,6 +1,8 @@
 import { CliError, extractErrorMessage, isCliError } from '../core/errors.ts';
 import { runActorCommand } from './actor.ts';
+import { runCastPromptCommand } from './cast-prompt.ts';
 import { runExecuteCommand } from './execute.ts';
+import { runPrefsCommand } from './prefs.ts';
 import { runRecommendCommand } from './recommend.ts';
 import { runStatusCommand } from './status.ts';
 import { runWatchCommand } from './watch.ts';
@@ -13,7 +15,9 @@ function printPlHelp(): void {
       '',
       '子命令（严格防超游读遮罩 / 写白名单 / 不提供 debug-eval）:',
       '  status     只读状态（身份、回合、我方资源、实测距离、--actions / --full / --json）',
-      '  actor      查看或修改白名单叙事文本（list | show | set ... [--apply]）',
+      '  actor       查看或修改白名单叙事文本（list | show | set ... [--apply]）',
+      '  cast-prompt 仅弹出 Foundry 原生施法/物品确认框（不代放模板、不代掷骰子）',
+      '  prefs       配置玩家行动风格偏好（show | set | reset，作为战术推荐依据）',
       '  watch      Hooks.on 事件驱动跨轮监听与右下角桌面提醒',
       '  recommend  校验并登记战术推荐（--json / --file，不执行）',
       '  execute    玩家确认后按序一键执行（--rec-id ... --option ... --confirm，advance=false）',
@@ -40,6 +44,10 @@ export async function runPlCli(argv: string[]): Promise<number> {
         return await runStatusCommand(rest);
       case 'actor':
         return await runActorCommand(rest);
+      case 'cast-prompt':
+        return await runCastPromptCommand(rest);
+      case 'prefs':
+        return await runPrefsCommand(rest);
       case 'watch':
         return await runWatchCommand(rest);
       case 'recommend':
@@ -51,12 +59,12 @@ export async function runPlCli(argv: string[]): Promise<number> {
       case 'exec-js':
         throw new CliError(
           'PL_DEBUG_EVAL_FORBIDDEN',
-          'PL CLI 严禁暴露 debug-eval 或任意脚本执行；请仅使用 status / actor / watch / recommend / execute。'
+          'PL CLI 严禁暴露 debug-eval 或任意脚本执行；请仅使用 status / actor / cast-prompt / prefs / watch / recommend / execute。'
         );
       default:
         throw new CliError(
           'PL_UNKNOWN_COMMAND',
-          `未知 fvtt-pl 子命令: ${sub}（可用: status, actor, watch, recommend, execute）`
+          `未知 fvtt-pl 子命令: ${sub}（可用: status, actor, cast-prompt, prefs, watch, recommend, execute）`
         );
     }
   } catch (err) {

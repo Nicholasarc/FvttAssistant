@@ -26,7 +26,7 @@ export function sendDesktopPopup(opts: DesktopPopupOptions): void {
     const bodyB64 = Buffer.from(opts.body, 'utf8').toString('base64');
     const tagB64 = Buffer.from(opts.tag, 'utf8').toString('base64');
     const matchTitleB64 = opts.matchTitle ? Buffer.from(opts.matchTitle, 'utf8').toString('base64') : '';
-    const durationMs = String(opts.durationMs ?? 8000);
+    const durationMs = String(opts.durationMs ?? 30000);
 
     const psArgs = [
       '-NoProfile',

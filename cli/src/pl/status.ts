@@ -2,7 +2,9 @@ import { parseArgs } from 'node:util';
 import { CdpSession } from '../core/cdp.ts';
 import { loadConfig } from '../core/config.ts';
 import { CliError } from '../core/errors.ts';
+import { buildTacticalBrief, formatBriefLines } from './brief.ts';
 import { truncateOneLine } from './guards.ts';
+import { formatPrefsLine, loadPrefs } from './prefs.ts';
 import { runPlSnippet } from './snippets.ts';
 import { getBattleActionsCached } from './state.ts';
 
@@ -45,6 +47,9 @@ interface StatusToken {
   observable: boolean;
   linked: boolean;
   actorType: string | null;
+  disposition?: number;
+  hasPlayerOwner?: boolean;
+  isCharacter?: boolean;
   hp: HpInfo | null;
   barPct: number | null;
   ac: number | null;
@@ -144,8 +149,16 @@ export async function printStatusWithSession(
     }
   }
 
+  const prefs = loadPrefs(cfg);
+  const brief = buildTacticalBrief(
+    cfg,
+    s.battle ? { id: s.battle.id, round: s.battle.round, index: s.battle.index } : null,
+    s.tokens ?? [],
+    true
+  );
+
   if (opts.json) {
-    console.log(JSON.stringify({ identity, status: s, myActions: actionsOut }, null, 2));
+    console.log(JSON.stringify({ identity, status: s, myActions: actionsOut, prefs, brief }, null, 2));
     return;
   }
 
@@ -196,6 +209,15 @@ export async function printStatusWithSession(
     console.log(line);
   }
 
+  if (prefs) {
+    console.log(formatPrefsLine(prefs));
+  }
+  if (brief) {
+    for (const bl of formatBriefLines(brief)) {
+      console.log(bl);
+    }
+  }
+
   const dists = s.distances ?? [];
   if (dists.length > 0) {
     const dParts = dists.map((d) => `${d.name ?? ''}[${d.to}]=${d.feet}ft`);
@@ -214,7 +236,8 @@ export async function printStatusWithSession(
         line = `  TOKEN ${mineMark} ${t.name ?? ''} [${t.tokenId}] actor=${t.actorId ?? ''} type=${t.actorType ?? ''} hp=${t.hp.value ?? ''}/${t.hp.max ?? ''}${tmp} ac=${t.ac ?? ''} pos=(${t.col},${t.row}) init=${t.initiative ?? ''} inCombat=${t.inCombat}`;
       } else {
         const barTxt = t.barPct != null ? `bar=~${t.barPct}%` : 'hp=hidden';
-        line = `  TOKEN ${mineMark} ${t.name ?? ''} [${t.tokenId}] ${barTxt} ac=hidden pos=(${t.col},${t.row}) init=${t.initiative ?? ''} inCombat=${t.inCombat}`;
+        const sideTxt = t.disposition === 1 ? 'friendly' : t.disposition === -1 ? 'hostile' : (t.hasPlayerOwner || t.isCharacter) ? 'ally?' : 'neutral';
+        line = `  TOKEN ${mineMark} ${t.name ?? ''} [${t.tokenId}] side=${sideTxt} ${barTxt} ac=hidden pos=(${t.col},${t.row}) init=${t.initiative ?? ''} inCombat=${t.inCombat}`;
       }
       if (t.defeated) line += ' DEFEATED';
       if (cond) line += ` [${cond}]`;

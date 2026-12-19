@@ -191,6 +191,7 @@ export class FakeCdpServer {
           height: 1,
           hidden: !!t.hidden,
           displayBars: t.displayBars ?? 0,
+          disposition: Number.isFinite(Number(t.disposition)) ? Number(t.disposition) : 0,
           actorLink: t.syntheticActor ? false : (t.actorLink !== false),
           combatant: t.inCombat
             ? { id: `cb-${t.id}`, tokenId: t.id, initiative: t.initiative || 0, defeated: !!t.defeated }
