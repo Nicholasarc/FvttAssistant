@@ -218,7 +218,7 @@ if ($out.mode -eq 'pl') {
     Say ''
     Say '下一步：请玩家本人在已登录的浏览器会话里用玩家（非 GM）账号进入游戏后，运行：'
     Say ("  pwsh -File `"{0}`" -ConfigPath `"{1}`"" -f $shownCheck, $cfgPath)
-    Say ("  pwsh -File `"{0}`"" -f $plStatus)
+    Say ("  fvtt-pl status   # 或保留版: pwsh -File `"{0}`"" -f $plStatus)
     exit 0
   }
   Say '[5/5] PL 身份登录与体检'

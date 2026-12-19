@@ -115,7 +115,7 @@ if ($DryRun) {
 if (Test-TcpPort $CdpPort) {
   Write-Output ("[复用] 127.0.0.1:{0} 已有进程在监听，不重复拉起 Chrome。若它不是本套组的专用调试 Chrome，请换成别的 cdpPort 或先关闭那个进程。" -f $CdpPort)
   if ($mode -eq 'pl') {
-    Write-Output '      确认该窗口已用你的玩家账号登录后，运行 fvtt-check.ps1 或 fvtt-pl-status.ps1。'
+    Write-Output '      确认该窗口已用你的玩家账号登录后，运行 fvtt-check.ps1 或 fvtt-pl status（或保留版 fvtt-pl-status.ps1）。'
   } else {
     Write-Output '      确认该窗口已用 GM 账号登录后，运行 fvtt-check.ps1 体检。'
   }

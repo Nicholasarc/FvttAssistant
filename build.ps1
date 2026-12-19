@@ -1,4 +1,4 @@
-#requires -Version 7
+﻿#requires -Version 7
 <#
   构建脚本（自动识别两种布局）：
     A) 工作区模式（作者本机）：脚本位于 <工作区>\dist\fvtt-assistant\build.ps1，
@@ -55,6 +55,16 @@ if ($missingInManifest.Count -or $missingInSrc.Count) {
 }
 foreach ($d in $srcDirs) {
   if (-not (Test-Path -LiteralPath (Join-Path $d.FullName 'SKILL.md'))) { throw ("缺少 SKILL.md: {0}" -f $d.FullName) }
+}
+$cliSrc = Join-Path $pkg 'cli'
+if (-not (Test-Path -LiteralPath (Join-Path $cliSrc 'bin\fvtt-pl.ts'))) {
+  throw ("缺少统一 CLI 入口: {0}" -f (Join-Path $cliSrc 'bin\fvtt-pl.ts'))
+}
+if (-not (Test-Path -LiteralPath (Join-Path $cliSrc 'bin\fvtt.ts'))) {
+  throw ("缺少统一 CLI 根入口: {0}" -f (Join-Path $cliSrc 'bin\fvtt.ts'))
+}
+if (Test-Path -LiteralPath (Join-Path $cliSrc 'node_modules')) {
+  throw 'cli\node_modules 不应存在：本 CLI 保持零运行时依赖，严禁打包外部依赖（arcanedesk-cli 等）。'
 }
 Write-Output ("BUILD mode={0} version={1} sourceSkills={2} manifestSkills={3} source={4}" -f $mode, $version, $srcNames.Count, $manifestSkills.Count, $sourceRoot)
 
@@ -116,6 +126,7 @@ try {
     Copy-Item -LiteralPath $src -Destination (Join-Path $stagePkg $f) -Force
   }
   Copy-Item -LiteralPath (Join-Path $pkg 'skills') -Destination (Join-Path $stagePkg 'skills') -Recurse -Force
+  Copy-Item -LiteralPath $cliSrc -Destination (Join-Path $stagePkg 'cli') -Recurse -Force
   $zipDir = Split-Path -Parent $zipPath
   if (-not (Test-Path -LiteralPath $zipDir)) { New-Item -ItemType Directory -Force -Path $zipDir | Out-Null }
   if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force }
@@ -124,8 +135,9 @@ try {
   $z = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
   try {
     $hasPl = @($z.Entries | Where-Object { $_.FullName -eq 'fvtt-assistant/skills/fvtt-pl-mode/SKILL.md' }).Count -gt 0
-    $bad = @($z.Entries | Where-Object { $_.FullName -match '/\.git/|/tests/|/release/' }).Count
-    Write-Output ("ZIP {0} entries={1} bytes={2} hasPlSkill={3} unwanted={4}" -f $zipPath, $z.Entries.Count, (Get-Item -LiteralPath $zipPath).Length, $hasPl, $bad)
+    $hasCli = @($z.Entries | Where-Object { $_.FullName -eq 'fvtt-assistant/cli/bin/fvtt-pl.ts' }).Count -gt 0
+    $bad = @($z.Entries | Where-Object { $_.FullName -match '/\.git/|/tests/|/release/|/node_modules/' }).Count
+    Write-Output ("ZIP {0} entries={1} bytes={2} hasPlSkill={3} hasCli={4} unwanted={5}" -f $zipPath, $z.Entries.Count, (Get-Item -LiteralPath $zipPath).Length, $hasPl, $hasCli, $bad)
   } finally { $z.Dispose() }
 } finally {
   Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue

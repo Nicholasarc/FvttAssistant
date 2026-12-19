@@ -1,6 +1,7 @@
 # 依赖与可选组件安装（ArcaneDesk CLI / 5E 不全书）
 
 > 一句话：**必需** = PowerShell 7 + Node.js 24.x + Chrome + `arcanedesk-cli`；**可选** = 5E 不全书搜索服务（规则原文/译名速查与人物卡翻译本地查名用）、Python + Pillow（做 token 头像时）。
+> **外部资源独立原则**：本包（含 v0.5.0 新增的零依赖 `cli/` 薄 CLI）**绝不打包或再分发** `arcanedesk-cli` 与 5E 不全书引擎——它们始终作为独立外部依赖由用户按本文档自行安装与更新。
 > 不装 5E 不全书不影响连接、战斗、布怪、导入、token；不装 Python 不影响除 token 裁切外的功能。
 
 ## A. ArcaneDesk CLI（必需，连接 Foundry 的底座）

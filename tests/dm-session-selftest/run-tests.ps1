@@ -18,20 +18,32 @@ foreach ($file in $psFiles) {
   if ($e -and $e.Count -gt 0) { throw ("PS1 syntax error in {0}: {1}" -f $file.FullName, ($e -join '; ')) }
 }
 
-# 2) PL 页面端 JS async 函数体语法检查
-$plJsDir = Join-Path $repo 'skills\fvtt-pl-mode\scripts\js'
+# 2) PL 页面端 JS async 函数体语法检查（保留版 skill + cli 内置浏览器脚本）
+$plJsDirs = @(
+  (Join-Path $repo 'skills\fvtt-pl-mode\scripts\js'),
+  (Join-Path $repo 'cli\src\pl\browser')
+)
 $jsCheck = @'
 const fs = require("fs"), path = require("path");
 const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor;
-const dir = process.argv[1];
-for (const f of fs.readdirSync(dir)) {
-  if (!f.endsWith(".js")) continue;
-  const src = fs.readFileSync(path.join(dir, f), "utf8");
-  new AsyncFunction("arg", src);
+for (const dir of process.argv.slice(1)) {
+  if (!fs.existsSync(dir)) throw new Error("Missing dir: " + dir);
+  for (const f of fs.readdirSync(dir)) {
+    if (!f.endsWith(".js")) continue;
+    const src = fs.readFileSync(path.join(dir, f), "utf8");
+    new AsyncFunction("arg", src);
+  }
 }
 '@
-& node -e $jsCheck $plJsDir
+& node -e $jsCheck @plJsDirs
 if ($LASTEXITCODE -ne 0) { throw 'PL JS async syntax check failed' }
+
+# 2b) 统一 CLI TypeScript 入口加载检查（Node 24 原生 TS 擦除）
+$cliEntry = Join-Path $repo 'cli\bin\fvtt-pl.ts'
+$cliVerOut = & node $cliEntry --version 2>&1 | Out-String
+if ($LASTEXITCODE -ne 0 -or $cliVerOut.Trim() -notmatch '^\d+\.\d+\.\d+') {
+  throw ("CLI TS startup check failed: " + $cliVerOut)
+}
 
 # 3) Mock CLI 集成回归
 $test = Join-Path ([IO.Path]::GetTempPath()) ('fvtt-dm-selftest-' + [guid]::NewGuid().ToString('N'))
