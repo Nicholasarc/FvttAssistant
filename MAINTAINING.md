@@ -10,7 +10,7 @@
 | `skills\fvtt-*`（14 个） | **技能源（本仓库的 source of truth）** | 改 skill 内容只改这里。每个目录有 `SKILL.md`；`fvtt-pl-mode\scripts\fvtt-pl.mjs` 为免 PATH 兜底启动器，原有 `fvtt-pl-*.ps1` 与 `scripts\js\` 保留兼容。 |
 | `build.ps1` | 构建脚本（仓库模式） | `pwsh -File build.ps1`：校验 `manifest.json` 的 `skills` 与 `skills\fvtt-*` 完全一致、每个 skill 有 `SKILL.md`、`cli\bin\fvtt-pl.ts` 存在；把包根文件 + `skills\` + `cli\` 打进 `release\fvtt-assistant-v<version>.zip`（顶层目录 `fvtt-assistant\`，不含 tests/release/.git/node_modules，绝不打包外部 `arcanedesk-cli` 或 5E 不全书）。`-CheckOnly` 只校验；`-SkipZip` 只校验不打包。 |
 | `release.ps1` | **发布脚本（v0.5.0）** | 一条命令完成发布：校验版本/README/tag → 全套离线回归（`pl-cli.test.ts` + 保留版 PS1 回归 + DM 回归 + 语法检查）→ `build.ps1` → `git add`/commit `Release v<version>`/annotated tag → `git push` main+tag → `install.ps1` 更新 `D:\DND\5E\.agents\skills` 与 `D:\DND\5E\.agents\fvtt-cli` → 校验安装副本哈希。`-DryRun` 看计划；`-SkipTests` / `-NoPush` 用于本地调试；`-InstallSkillsDir` 可换运行环境。**这是更新 DND 目录 skill 与 CLI 的唯一时机。** |
-| `README.md`、`ONBOARDING.md`、`PL-MODE.md`、`MAINTAINING.md`、`DEPENDENCIES.md`、`manifest.json`、`config.example.json`、`install.ps1`、`onboard.ps1`、`check.ps1`、`build.ps1` | 包根文档/入口 | 直接在这里改。 |
+| `README.md`、`ONBOARDING.md`、`PL-MODE.md`、`MAINTAINING.md`、`CHANGELOG.md`、`DEPENDENCIES.md`、`manifest.json`、`config.example.json`、`install.ps1`、`onboard.ps1`、`check.ps1`、`build.ps1` | 包根文档/入口 | 直接在这里改。 |
 | `tests\pl-mode-selftest\` | **PL 模式离线回归（canonical）** | `run-tests.ps1` + `fake-cli.js/.ps1` + `fixture.json` + `ws\.fvtt-assistant.json`。不联网、不开浏览器、不写真实世界。 |
 | `tests\dm-session-selftest\` | **DM 会话/战斗与语法离线回归** | `session.test.cjs`（Node 模拟 Foundry 测 `session.js` 与 `fvtt-battle-state.ps1` 测距）+ `run-tests.ps1`（全仓库 `.ps1` AST 语法检查 + PL JS async 语法检查 + mock CLI 测 `fvtt-session.ps1`/`fvtt-combat-runner.ps1`）。 |
 | `release\fvtt-assistant-v<version>.zip` | 本地构建产物 | **不入库**（`.gitignore`）；需要分发包时跑 `build.ps1` 生成；也可用 GitHub Releases 附上。 |
@@ -87,7 +87,19 @@ pwsh -NoProfile -File build.ps1 -CheckOnly   # 只校验，不写；exit 1 = man
 
 ## 6. 已知未验证 / 后续可优化
 
-- 真实世界实测进展（v0.5.0）：PL 薄 CLI `fvtt-pl` 已在真实 Foundry 13.351 / dnd5e 5.3.3 / Midi-QOL 13.0.63 非 GM 玩家账号上全链路跑通（直连 CDP 150–170ms 只读状态与防超游遮罩、`actor` 查卡/预演/白名单数值拦截、禁 `debug-eval`、`Hooks.on` 跨轮监听与 3+ 人 `PL_ON_DECK` 0ms 视口右下角浮卡+风铃声、唤醒内联状态+动作表、`recommend` 与 `execute --confirm` 委托外部 `arcanedesk-cli` 实打且 `advance=false`）；离线 CLI 43 项 + 保留版 PS1 47 项全绿。DM 侧 `fvtt-session.ps1` 的 `Start`/`Watch`/`Finish`/`Reset` 仍待更多真机对局验证。
+- 实时进度、已知问题与下一步待办统一维护在根目录 **[CHANGELOG.md](CHANGELOG.md)** 的 `Unreleased` 节（本节仅保留长期架构说明）。
+- 长期事实：DM 侧 `fvtt-session.ps1` 的 `Start`/`Watch`/`Finish`/`Reset` 仍待更多真机对局验证；PL 薄 CLI 已在真实 Foundry `13.351` / `dnd5e 5.3.3` / `Midi-QOL 13.0.63` 上全链路实测。
+
+## 7. 更新日志与会话交接规范（强制）
+
+为避免跨会话丢失上下文或重复踩坑，每次有实质改动（新功能、修复、真机实测结论）或准备发布时，按以下规范维护 [CHANGELOG.md](CHANGELOG.md)：
+
+1. **新会话接手先读 `CHANGELOG.md` 的 `Unreleased`**：先看「当前进度」「已知问题」「下一步待办」，再决定怎么继续开发或测试。
+2. **开发/实测结束时同步更新 `Unreleased`**：
+   - **当前进度**：写清改了什么、哪些已通过离线测试、哪些已通过真机实测（写明 Foundry / dnd5e / MidiQOL 版本与具体测试范围）。
+   - **已知问题 / 待改进**：如实记录未解决的 bug、平台坑（如宿主 Job Object、Windows `.cmd` 引号剥离）、能力边界，禁止把未测内容写成「已支持」。
+   - **下一步待办**：用 `- [ ]` 列出明确的后续动作。
+3. **发布版本时**：把 `Unreleased` 整理迁移为 `[v<version>] - YYYY-MM-DD`，重置空的 `Unreleased` 框架，再执行 `release.ps1`。
 - 无 CI（可加 GitHub Actions 跑 `build.ps1 -CheckOnly` + `tests\pl-mode-selftest\run-tests.ps1`）；GM/副 DM 侧缺自动回归。
 - 下一步候选：把 `deputy-lib.js` 等纯逻辑也做 Node 离线测试；给 `fvtt-mode.ps1`/onboarding 加启动 smoke；`build.ps1` 自动更新 `manifest.built`；README 链接校验。
 - 任何新实测/踩坑请写进对应 `SKILL.md` 的「未验证 / 边界」，或建 `docs/` 记录（不要把带真实世界信息的记录直接提交到公开仓库；本仓库当前为 private，但保持可脱敏的良好习惯）。
