@@ -1,0 +1,26 @@
+{
+  "name": "光环：30尺内攻击优势",
+  "changes": [
+    { "key": "flags.midi-qol.advantage.attack.all", "mode": 0, "value": "true" }
+  ],
+  "flags": {
+    "ActiveAuras": {
+      "isAura": true,
+      "aura": "All",
+      "nameOverride": "",
+      "radius": "30",
+      "alignment": "",
+      "type": "",
+      "customCheck": "",
+      "ignoreSelf": true,
+      "height": false,
+      "hidden": false,
+      "displayTemp": false,
+      "hostile": false,
+      "onlyOnce": false,
+      "wallsBlock": "system",
+      "statuses": []
+    }
+  },
+  "transfer": false
+}

@@ -1,0 +1,7 @@
+{
+  "name": "劣势：攻击掷骰（直到删除/到期）",
+  "changes": [
+    { "key": "flags.midi-qol.disadvantage.attack.all", "mode": 0, "value": "true" }
+  ],
+  "transfer": false
+}

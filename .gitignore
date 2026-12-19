@@ -1,0 +1,20 @@
+# 本地运行状态 / 构建产物（不要入库；只忽略仓库根目录的）
+/.fvtt-assistant.json
+/.fvtt-assistant/
+/.tmp/
+/release/
+*.log
+
+# PL 离线测试产生的临时状态 / 临时输入
+tests/pl-mode-selftest/state.json
+tests/pl-mode-selftest/t28-dot-source.ps1
+tests/pl-mode-selftest/patch1.json
+tests/pl-mode-selftest/rec-*.json
+tests/pl-mode-selftest/ws/.pl-state/
+tests/pl-mode-selftest/ws/.pl-battles/
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

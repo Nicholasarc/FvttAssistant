@@ -1,0 +1,7 @@
+{
+  "name": "劣势：敏捷豁免",
+  "changes": [
+    { "key": "flags.midi-qol.disadvantage.save.dex", "mode": 0, "value": "true" }
+  ],
+  "transfer": false
+}

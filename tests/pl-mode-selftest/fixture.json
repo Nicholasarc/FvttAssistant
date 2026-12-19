@@ -1,0 +1,66 @@
+{
+  "user": { "id": "u-player", "name": "玩家甲", "isGM": false },
+  "world": { "id": "w-test", "title": "PL 离线测试世界" },
+  "system": { "id": "dnd5e", "version": "5.3.3" },
+  "actors": [
+    {
+      "id": "actor-pc", "name": "艾拉", "type": "character", "isOwner": true, "img": "actors/ella.png",
+      "system": {
+        "attributes": { "hp": { "value": 20, "max": 24, "temp": 0 }, "ac": { "value": 15 }, "inspiration": false },
+        "details": {
+          "level": 3, "alignment": "中立善良", "appearance": "高个子精灵", "trait": "", "ideal": "守护同伴", "bond": "", "flaw": "",
+          "gender": "", "eyes": "蓝色", "height": "", "faith": "", "hair": "", "skin": "", "age": "", "weight": "",
+          "biography": { "value": "<p>旧背景</p>", "public": "<p>公开版</p>" }
+        },
+        "currency": { "pp": 0, "gp": 10, "ep": 0, "sp": 5, "cp": 0 },
+        "spells": { "spell1": { "value": 2, "max": 4 }, "spell2": { "value": 0, "max": 2 } },
+        "resources": { "primary": { "label": "气", "value": 1, "max": 3 } }
+      },
+      "statuses": [],
+      "items": [
+        { "id": "itm-sword", "name": "长剑", "type": "weapon", "system": { "description": { "value": "一把长剑。" }, "quantity": 1 } },
+        { "id": "itm-spell", "name": "火球术", "type": "spell", "system": { "description": { "value": "范围伤害法术。" }, "level": 3 } }
+      ]
+    },
+    { "id": "actor-other", "name": "别人的卡", "type": "character", "isOwner": false, "system": { "attributes": { "hp": { "value": 9, "max": 18, "temp": 0 }, "ac": { "value": 14 } } } }
+  ],
+  "npcs": [
+    {
+      "id": "npc-goblin", "name": "地精", "type": "npc",
+      "system": { "attributes": { "hp": { "value": 10, "max": 12, "temp": 0 }, "ac": { "value": 13 } } },
+      "statuses": ["poisoned"]
+    }
+  ],
+  "tokens": [
+    { "id": "tok-pc", "name": "艾拉", "actorId": "actor-pc", "x": 100, "y": 100, "inCombat": true, "initiative": 15 },
+    { "id": "tok-gob", "name": "地精", "actorId": "npc-goblin", "x": 300, "y": 100, "inCombat": true, "initiative": 8 }
+  ],
+  "combat": { "id": "combat-1", "round": 2, "turn": 0, "started": true, "activeTokenId": "tok-pc" },
+  "turnContext": {
+    "schema": "arcane.turn.v2", "battleId": "combat-1", "ended": false,
+    "turn": { "round": 2, "index": 0, "tokenId": "tok-pc", "name": "艾拉", "actorId": "actor-pc" },
+    "actor": {
+      "hp": { "value": 20, "temp": 0 }, "resources": { "spell1": 2, "spell2": 0 }, "conditions": [], "concentration": null,
+      "availableActionIds": ["a2_slash", "a2_fireball", "a2_heal"]
+    },
+    "combatants": [
+      { "actorId": "actor-pc", "tokenId": "tok-pc", "name": "艾拉", "hp": { "value": 20, "temp": 0 }, "conditions": [], "concentration": null, "defeated": false, "visible": true },
+      { "actorId": "npc-goblin", "tokenId": "tok-gob", "name": "地精", "hp": { "value": 10, "temp": 0 }, "conditions": ["poisoned"], "concentration": null, "defeated": false, "visible": true }
+    ]
+  },
+  "battleContext": {
+    "schema": "arcane.turn.v2", "battleId": "combat-1",
+    "combatants": [
+      {
+        "actorId": "actor-pc", "tokenId": "tok-pc", "name": "艾拉", "side": "party", "static": { "maxHp": 24, "ac": 15, "speed": 30 },
+        "actions": [
+          { "id": "a2_slash", "itemId": "itm-sword", "itemName": "长剑", "name": "长剑", "kind": "attack", "summary": "attack; melee; 5 ft; 1d8+3 slashing", "target": { "kind": "creature", "count": 1, "range": 5 }, "input": { "supported": true, "mode": "selected-targets", "execution": "immediate", "required": ["targetTokenIds"], "optional": ["input.attackRollMode"] } },
+          { "id": "a2_fireball", "itemId": "itm-spell", "itemName": "火球术", "name": "火球术", "kind": "save", "summary": "save; 150 ft; 8d6 fire", "target": { "kind": "space", "count": null, "range": 150 }, "input": { "supported": true, "mode": "placed-template", "execution": "wait-for-human", "required": [], "optional": ["input.spellLevel"] } },
+          { "id": "a2_heal", "itemId": "itm-heal", "itemName": "治疗术", "name": "治疗术", "kind": "heal", "summary": "heal; self; 2d8 healing", "target": { "kind": "self", "count": 1, "range": 0 }, "input": { "supported": true, "mode": "self", "execution": "immediate", "required": [], "optional": ["input.spellLevel"] } }
+        ]
+      },
+      { "actorId": "npc-goblin", "tokenId": "tok-gob", "name": "地精", "side": "hostile", "static": { "maxHp": 12, "ac": 13, "speed": 30 }, "actions": [] }
+    ]
+  },
+  "executeEffects": [ { "actionId": "a2_slash", "targetTokenId": "tok-gob", "hpDelta": -7 } ]
+}

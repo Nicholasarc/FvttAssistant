@@ -1,0 +1,8 @@
+{
+  "mode": "pl",
+  "targetUrl": "http://127.0.0.1:30000/game",
+  "cdpPort": 9333,
+  "profile": "foundry",
+  "stateDir": ".pl-state",
+  "ledgerDir": ".pl-battles"
+}

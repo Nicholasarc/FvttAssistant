@@ -1,0 +1,77 @@
+# 维护与交接（GitHub 仓库版 · v0.4.2 起）
+
+仓库：<https://github.com/Nicholasarc/FvttAssistant>（private）。本仓库自包含：`skills/` 是 14 个 `fvtt-*` 技能的源码，`build.ps1` 负责校验与打包，`tests/pl-mode-selftest/` 是 PL 模式的离线回归。用户怎么用看 `README.md` / `ONBOARDING.md` / `PL-MODE.md`。
+
+## 1. 目录：谁是源，谁是产物
+
+| 位置 | 角色 | 说明 |
+|---|---|---|
+| `skills\fvtt-*`（14 个） | **技能源（本仓库的 source of truth）** | 改 skill 内容只改这里。每个目录有 `SKILL.md`；`fvtt-pl-mode\scripts\js\` 是页面端 JS（async 函数体）。 |
+| `build.ps1` | 构建脚本（仓库模式） | `pwsh -File build.ps1`：校验 `manifest.json` 的 `skills` 与 `skills\fvtt-*` 完全一致、每个 skill 有 `SKILL.md`；只把包根文件 + `skills\` 打进 `release\fvtt-assistant-v<version>.zip`（顶层目录 `fvtt-assistant\`，不含 tests/release/.git）。`-CheckOnly` 只校验；`-SkipZip` 只校验不打包。 |
+| `README.md`、`ONBOARDING.md`、`PL-MODE.md`、`MAINTAINING.md`、`DEPENDENCIES.md`、`manifest.json`、`config.example.json`、`install.ps1`、`onboard.ps1`、`check.ps1`、`build.ps1` | 包根文档/入口 | 直接在这里改。 |
+| `tests\pl-mode-selftest\` | **PL 模式离线回归（canonical）** | `run-tests.ps1` + `fake-cli.js/.ps1` + `fixture.json` + `ws\.fvtt-assistant.json`。不联网、不开浏览器、不写真实世界。 |
+| `release\fvtt-assistant-v<version>.zip` | 本地构建产物 | **不入库**（`.gitignore`）；需要分发包时跑 `build.ps1` 生成；也可用 GitHub Releases 附上。 |
+| `.fvtt-assistant.json`、`.fvtt-assistant\`、`.tmp\`、`运维\battles\`、`<stateDir>\pl\` | 运行状态 | **不入库**、不放凭据/真实服务器地址/对局记录。 |
+
+> 作者本机的运行环境里，这 14 个 skill 还会安装/挂载到 `<工作区>\.agents\skills\fvtt-*`（四个用户级目录以 junction 指向它）。本仓库 `skills\` 是协作源码；把仓库版本带到本机运行环境：`pwsh -File install.ps1 -SkillsDir <工作区>\.agents\skills -SkipConfig`（或同步对应目录后重打本地包）。**不要在仓库里提交**工作区的 `.fvtt-assistant.json`（含真实 targetUrl）、`.tmp`、回执/推荐状态。
+>
+> `build.ps1` 同时兼容作者工作区的布局：若脚本位于 `<工作区>\dist\fvtt-assistant\` 且 `<工作区>\.agents\skills\fvtt-pl-mode\SKILL.md` 存在，则用工作区模式（源 = `.agents\skills`，镜像到 `dist\fvtt-assistant\skills\`，zip 生成到 `dist\`）。本仓库 clone 里没有 `.agents\skills`，自动走上面的仓库模式。
+
+## 2. 构建 / 发布
+
+```powershell
+# 在仓库根运行
+pwsh -NoProfile -File .\build.ps1              # 校验 + 生成 release\fvtt-assistant-v<version>.zip
+pwsh -NoProfile -File .\build.ps1 -CheckOnly   # 只校验，不写；exit 1 = manifest/skills 不一致
+pwsh -NoProfile -File .\build.ps1 -SkipZip     # 只校验，不打包
+```
+发布一个新版本时手动做：
+1. 改 `manifest.json` 的 `version`（必要时 `built`）。
+2. 更新 `README.md` 的「包含的技能」表/计数与「版本」历史。
+3. 若新增/改名 skill：`manifest.json` 的 `skills` 列表、`README.md` 表格/数量、本文件中的计数；每个新 skill 必须有 `SKILL.md`。
+4. 跑 `build.ps1`（会按新版本号生成 zip）。
+5. 提交并推送（`git push`）；需要附 zip 时再建 GitHub Release 上传 `release\*.zip`。
+
+技能保持可迁移：skill 正文不要写死世界地址、账号、token id、对局记录、截图路径；实测记录/战役细节不要进仓库（放作者本地 `运维\案例\` 或另设文档）。
+
+## 3. 测试 / 验证入口
+
+| 命令 | 作用 | 现状 |
+|---|---|---|
+| `pwsh -NoProfile -File tests\pl-mode-selftest\run-tests.ps1` | PL 模式离线端到端回归：假 `arcanedesk-cli`（`fake-cli.ps1`）+ Node `vm` 模拟 Foundry 页面对象（`game`/`canvas`/`foundry.utils`/Actor/Item 的 `update`/`turn-context`/`battle-context`/`execute-turn`） | v0.4.1/0.4.2：**36 passed / 0 failed**（权限语义、任意字段写入、预演/回读、监听、推荐校验、确认闸门、stale/expired/indeterminate、重复执行、mode 不互斥、`fvtt-mode.ps1`） |
+| `pwsh -NoProfile -File build.ps1 -CheckOnly` | manifest / skills 校验 | 应 exit 0 |
+| 语法检查 | `.ps1` 用 `[System.Management.Automation.Language.Parser]::ParseFile(path,[ref]$t,[ref]$e)`；JS 是 `async function(arg)` 函数体（`skills\fvtt-pl-mode\scripts\js\*.js`），用 `new (Object.getPrototypeOf(async function(){}).constructor)('arg', src)` 检查（直接 `node --check` 会因顶层 `return` 报错） | 改完脚本后跑一次 |
+
+**没有自动测试的部分**（诚实记录）：GM/副 DM 的一堆脚本（`fvtt-combat-dm`、`fvtt-deputy-dm`、`fvtt-ledger`、`fvtt-effect`、`fvtt-encounter-design`、`fvtt-actor-create` 等）没有离线回归 harness，只有作者本地的历史实测记录；改共享底层（`deputy-common.ps1`、`fvtt-onboarding\scripts\fvtt-check.ps1` / `fvtt-onboard.ps1` / `fvtt-mode.ps1`）时至少跑上面的 PL harness（其中的 T28 会 dot-source `deputy-common.ps1`）。
+**没有真实 Foundry 回归**：本机 9333 调试端口常常没开；不要为了测试自行启动 Chrome（PL 身份下明确禁止）。真实环境相关结论保留「未实测」标注。
+
+## 4. 当前关键设计（优化时别无意改掉）
+
+- **身份每次会话启动先问**：DM（默认）/ PL。`skills\fvtt-onboarding\scripts\fvtt-mode.ps1 -Mode dm|pl` 写 `.fvtt-assistant.json` 的 `mode`（dm→`gm`、pl→`pl`），保留其它字段；`onboard.ps1` 交互时也会先问。规则同时写在 `fvtt-onboarding/SKILL.md`、`fvtt-arcanedesk-local/SKILL.md`、`fvtt-pl-mode/SKILL.md`（作者工作区的 `AGENTS.md` 也有）——改措辞时同步。
+- **`mode` 只是身份标记，不是脚本互斥墙**（2026-12-19 用户明确要求「权限天然受 Foundry 权限钳制，不用太过紧张越权」）：
+  - `fvtt-pl-mode` 的脚本不要求 `mode=pl`，不拒绝 GM 账号（`Get-PlIdentity` 只查 ready）；`watch.js`/`live.js`/`actor.js`/`status.js` 输出 `isGM`/`gm=yes|no`；`deputy-common.ps1` 不再因 `mode=pl` 抛错。
+  - 仍看 `mode` 的只有：`fvtt-launch-chrome.ps1`（`mode=pl` 拒绝启动新窗口——用户要求 PL 不另开窗口）、`fvtt-onboard.ps1`（`-Mode`/config 决定是否启动 Chrome；PL 不启动）、`fvtt-check.ps1`（`mode=pl` 用 `--no-gm` 只读分支；GM 账号只 WARN 不 FAIL）。
+- **权限交给 Foundry**：`fvtt-pl-actor.ps1` 无字段白名单；只对 `isOwner` 的 Actor/Item 操作（GM 天然拥有全部）；任意路径由 Foundry 校验；仍保留预演→确认→`-Apply`→回读→本地回执（`PL_SET-UNVERIFIED` 表示回读不一致）；比较用规范化（键排序/数字归一）。
+- **默认不自动执行**：`fvtt-pl-recommend.ps1` 只登记（`<stateDir>\pl\recommendations\r-*.json`）；`fvtt-pl-execute.ps1` 不带 `-Confirm` 只预检（exit 3）；用户说「执行 A」才 `-Confirm`；`execute-turn --no-gm`、`advance=false`，不自动过回合、不写账本。
+- **执行状态机**：推荐 `status`：`issued → executing → executed | failed | indeterminate`；回合变 → `stale`；过期 → `expired`。`indeterminate/partial/超时` 必须停、**禁止重放**；同一推荐只能执行一次（`CONSUMED`）。
+- **CLI 门禁事实（arcanedesk-cli 0.3.1，读源码核对）**：`--no-gm` 只被 `wait-ready`/`activity-ui-click`/`battle-context`/`turn-context`/`execute-turn`（及 generic 的 `world-info`/`scene-snapshot`/`combat-snapshot`/`next-turn`）接受；`debug-eval` 不强制 GM；`doctor`/`actor-*`/`use-action`/`apply-token-state` 等仍要求 GM，所以 PL 脚本改用 `debug-eval` + 上面几个 `--no-gm` 命令。`execute-turn` 返回状态只有 `completed`/`partial`/`indeterminate`/`rejected`；`advance:true` 才会调 `combat.nextTurn()`。
+- **一键执行的边界**：只有 `execution=immediate` 且属于当前行动者的动作；模板/`wait-for-human`、移动、反应、传奇/巢穴动作不属于「可一键」，写为 `executable:false` 手动选项。这是 `execute-turn` 自动化的边界，不是权限设限。
+- **PL 数据目录**：`<stateDir>\pl\recommendations\`、`<stateDir>\pl\receipts\`；`stateDir` 来自 `.fvtt-assistant.json`（缺省 `.fvtt-assistant/state`）。`FVTT_MODE`/`FVTT_CLI_EXE` 是测试/临时覆盖用。
+
+## 5. 改动的常见坑
+
+- 改完 `skills\` 要 `build.ps1` 才会出新 zip；仓库里没有第二份 dist 镜像需要同步。
+- 新增/改名 skill：`manifest.json` 的 `skills`、`README.md` 表格与数量、本文件计数、每个 `SKILL.md` 存在——全部跟。
+- PowerShell 数组：`$x = if (...) { @($single) } else { ... }` 会把单元素数组解包成标量（PL-01 踩过）——赋值写 `$x = @(if (...) { ... })`。
+- `-Set` 从 `pwsh -File` 调用一次传一个字符串；多字段/复杂对象用 `-PatchFile`（JSON 原类型）；`-Set` 的值类型按当前字段类型推断（字符串保持字符串，数字/布尔解析，新字段尝试 JSON 否则字符串）。
+- `fvtt-check.ps1` 的 `mode=pl` 分支不要调用 `doctor`/`actor-*`（CLI 要 GM）；只用 `world-info --no-gm` 与 `debug-eval` 只读探测。
+- `debug-eval` 脚本是 async 函数体（`return` 返回数据），参数通过 `--arg` JSON（`Invoke-PlDebugEval` 传入）。
+- 测试 harness 里 `fake-cli.js` 的 `makeItem`/`makeActor` 对象模型是手写的，只模拟了用到的 Foundry 面；真实环境结论不能只靠它。
+- 运行测试会写 `tests\pl-mode-selftest\state.json`、`ws\.pl-state\` 等（已 `.gitignore`）；`ws\.fvtt-assistant.json` 保持 `mode=pl` 在库里。
+
+## 6. 已知未验证 / 后续可优化
+
+- 真实世界未实测：PL 的 `debug-eval` 在真实非 GM 会话、`turn-context/battle-context/execute-turn --no-gm` 的真实可用性（来自 CLI 0.3.1 源码 + 离线测试，不是真机）；对非自己拥有目标扣血的权限/是否留给 GM；玩家侧弹窗/配置；真实 dnd5e 5.3.3 各字段更新行为（`PL_SET-UNVERIFIED` 会暴露差异）。
+- 无 CI（可加 GitHub Actions 跑 `build.ps1 -CheckOnly` + `tests\pl-mode-selftest\run-tests.ps1`）；GM/副 DM 侧缺自动回归。
+- 下一步候选：把 `deputy-lib.js` 等纯逻辑也做 Node 离线测试；给 `fvtt-mode.ps1`/onboarding 加启动 smoke；`build.ps1` 自动更新 `manifest.built`；README 链接校验。
+- 任何新实测/踩坑请写进对应 `SKILL.md` 的「未验证 / 边界」，或建 `docs/` 记录（不要把带真实世界信息的记录直接提交到公开仓库；本仓库当前为 private，但保持可脱敏的良好习惯）。

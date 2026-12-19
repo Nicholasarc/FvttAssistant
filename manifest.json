@@ -1,0 +1,34 @@
+{
+  "name": "fvtt-assistant",
+  "version": "0.4.2",
+  "built": "2026-12-19",
+  "entry": "onboard.ps1",
+  "onboardingDoc": "ONBOARDING.md",
+  "baseline": {
+    "foundry": "13.351",
+    "dnd5e": "5.3.3",
+    "midiQol": "13.0.63",
+    "arcanedeskCli": "0.3.1"
+  },
+  "skills": [
+    "fvtt-onboarding",
+    "fvtt-arcanedesk-local",
+    "fvtt-pl-mode",
+    "fvtt-actor-create",
+    "fvtt-combat-dm",
+    "fvtt-combat-pc",
+    "fvtt-deputy-dm",
+    "fvtt-active-effects",
+    "fvtt-encounter-design",
+    "fvtt-plutonium-import",
+    "fvtt-actor-item-crud",
+    "fvtt-dnd5e-data-model",
+    "fvtt-dnd5e-locale",
+    "fvtt-actor-translate"
+  ],
+  "upstreamDependencies": [
+    "arcanedesk-cli",
+    "arcane-cli-shared",
+    "arcane-cli-troubleshooting"
+  ]
+}

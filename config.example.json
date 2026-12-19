@@ -1,0 +1,8 @@
+{
+  "mode": "gm",
+  "targetUrl": "http://localhost:30000/game",
+  "cdpPort": 9333,
+  "profile": "foundry",
+  "stateDir": ".fvtt-assistant/state",
+  "ledgerDir": ".fvtt-assistant/battles"
+}
