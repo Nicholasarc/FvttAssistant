@@ -1,6 +1,6 @@
 {
   "name": "fvtt-assistant",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "built": "2026-12-19",
   "entry": "onboard.ps1",
   "onboardingDoc": "ONBOARDING.md",

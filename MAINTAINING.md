@@ -1,4 +1,4 @@
-# 维护与交接（GitHub 仓库版 · v0.4.2 起）
+# 维护与交接（GitHub 仓库版 · v0.4.3 起）
 
 仓库：<https://github.com/Nicholasarc/FvttAssistant>（private）。本仓库自包含：`skills/` 是 14 个 `fvtt-*` 技能的源码，`build.ps1` 负责校验与打包，`tests/pl-mode-selftest/` 是 PL 模式的离线回归。用户怎么用看 `README.md` / `ONBOARDING.md` / `PL-MODE.md`。
 
@@ -8,29 +8,40 @@
 |---|---|---|
 | `skills\fvtt-*`（14 个） | **技能源（本仓库的 source of truth）** | 改 skill 内容只改这里。每个目录有 `SKILL.md`；`fvtt-pl-mode\scripts\js\` 是页面端 JS（async 函数体）。 |
 | `build.ps1` | 构建脚本（仓库模式） | `pwsh -File build.ps1`：校验 `manifest.json` 的 `skills` 与 `skills\fvtt-*` 完全一致、每个 skill 有 `SKILL.md`；只把包根文件 + `skills\` 打进 `release\fvtt-assistant-v<version>.zip`（顶层目录 `fvtt-assistant\`，不含 tests/release/.git）。`-CheckOnly` 只校验；`-SkipZip` 只校验不打包。 |
+| `release.ps1` | **发布脚本（v0.4.3）** | 一条命令完成发布：校验版本/README/tag → 离线回归 → `build.ps1` → `git add`/commit `Release v<version>`/annotated tag → `git push` main+tag → `install.ps1` 更新 `D:\DND\5E\.agents\skills` → 校验安装副本哈希。`-DryRun` 看计划；`-SkipTests` / `-NoPush` 用于本地调试；`-InstallSkillsDir` 可换运行环境。**这是更新 DND 目录 skill 的唯一时机。** |
 | `README.md`、`ONBOARDING.md`、`PL-MODE.md`、`MAINTAINING.md`、`DEPENDENCIES.md`、`manifest.json`、`config.example.json`、`install.ps1`、`onboard.ps1`、`check.ps1`、`build.ps1` | 包根文档/入口 | 直接在这里改。 |
 | `tests\pl-mode-selftest\` | **PL 模式离线回归（canonical）** | `run-tests.ps1` + `fake-cli.js/.ps1` + `fixture.json` + `ws\.fvtt-assistant.json`。不联网、不开浏览器、不写真实世界。 |
 | `release\fvtt-assistant-v<version>.zip` | 本地构建产物 | **不入库**（`.gitignore`）；需要分发包时跑 `build.ps1` 生成；也可用 GitHub Releases 附上。 |
 | `.fvtt-assistant.json`、`.fvtt-assistant\`、`.tmp\`、`运维\battles\`、`<stateDir>\pl\` | 运行状态 | **不入库**、不放凭据/真实服务器地址/对局记录。 |
 
-> **源与运行时是分开的**：本仓库 `skills\` 是唯一开发源（git 跟踪）。运行 agent 时读的是**安装副本**——在作者本机为 `D:\DND\5E\.agents\skills\fvtt-*`（四个用户级目录的用户级 junction 指向它；DSH 的 skill Base directory 也是这里，不是仓库）。不要直接改运行副本；流程是：改仓库 `skills\` → 跑仓库测试 → `pwsh -File D:\FvttAssistant\install.ps1 -SkillsDir D:\DND\5E\.agents\skills -SkipConfig`（`install.ps1` 会**整体替换**同名 skill 目录，避免嵌套/残留）→ 运行会话读到新版本。本机长期 clone 在 `D:\FvttAssistant`。**不要在仓库里提交**工作区的 `.fvtt-assistant.json`（含真实 targetUrl）、`.tmp`、回执/推荐状态或 `release\` 产物。
+> **源与运行时是分开的，且更新只在发布时发生**：
+> - 本仓库 `skills\` = 唯一开发源（git 跟踪）；改 skill 只改这里。
+> - 运行 agent 时读的是**已安装副本**——作者本机为 `D:\DND\5E\.agents\skills\fvtt-*`（四个用户级目录的 junction 指向它；DSH 的 skill Base directory 也是这里，不是仓库）。
+> - **skill 使用期间不复制任何东西**：agent 加载/执行 skill 时只是读这个已安装目录；不要在 skill 调用时跑 `install.ps1` 或往 `.agents` 写文件。
+> - **新版本发布时（`release.ps1`）才更新安装副本**：`install.ps1` 整体替换同名 skill 目录（先删旧目录再复制，不会嵌套），`release.ps1` 随后校验安装副本与仓库 `skills\` 哈希一致。
+> - 本机长期 clone 在 `D:\FvttAssistant`。**不要在仓库里提交**工作区的 `.fvtt-assistant.json`（含真实 targetUrl）、`.tmp`、回执/推荐状态或 `release\` 产物。
 >
 > `build.ps1` 同时兼容作者工作区的布局：若脚本位于 `<工作区>\dist\fvtt-assistant\` 且 `<工作区>\.agents\skills\fvtt-pl-mode\SKILL.md` 存在，则用工作区模式（源 = `.agents\skills`，镜像到 `dist\fvtt-assistant\skills\`，zip 生成到 `dist\`）。本仓库 clone 里没有 `.agents\skills`，自动走上面的仓库模式。
 
 ## 2. 构建 / 发布
 
 ```powershell
-# 在仓库根运行
-pwsh -NoProfile -File .\build.ps1              # 校验 + 生成 release\fvtt-assistant-v<version>.zip
-pwsh -NoProfile -File .\build.ps1 -CheckOnly   # 只校验，不写；exit 1 = manifest/skills 不一致
-pwsh -NoProfile -File .\build.ps1 -SkipZip     # 只校验，不打包
+# 发布新版本（唯一会更新 DND 运行环境 skill 的命令；默认 InstallSkillsDir=D:\DND\5E\.agents\skills）
+pwsh -NoProfile -File D:\FvttAssistant\release.ps1
+pwsh -NoProfile -File D:\FvttAssistant\release.ps1 -DryRun            # 只打印计划/状态，不写
+pwsh -NoProfile -File D:\FvttAssistant\release.ps1 -SkipTests -NoPush  # 本地发版/调试（仍然 build + install）
+# 只做构建（不发布 / 不装）
+pwsh -NoProfile -File build.ps1              # 校验 + 生成 release\fvtt-assistant-v<version>.zip
+pwsh -NoProfile -File build.ps1 -CheckOnly   # 只校验，不写；exit 1 = manifest/skills 不一致
 ```
-发布一个新版本时手动做：
-1. 改 `manifest.json` 的 `version`（必要时 `built`）。
-2. 更新 `README.md` 的「包含的技能」表/计数与「版本」历史。
-3. 若新增/改名 skill：`manifest.json` 的 `skills` 列表、`README.md` 表格/数量、本文件中的计数；每个新 skill 必须有 `SKILL.md`。
-4. 跑 `build.ps1`（会按新版本号生成 zip）。
-5. 提交并推送（`git push`）；需要附 zip 时再建 GitHub Release 上传 `release\*.zip`。
+发布一个新版本的步骤：
+1. 改好 `skills\` 与文档；改 `manifest.json` 的 `version`（必要时 `built`）；在 `README.md`「版本」里写 `v<version>` 记录（`release.ps1` 会检查 README 有该 tag 字符串、该 tag 尚未存在、当前在 main 分支）。
+2. 若新增/改名 skill：同步 `manifest.json` 的 `skills` 列表、`README.md` 表格/数量、本文件中的计数；每个新 skill 必须有 `SKILL.md`。
+3. 运行 `pwsh -File D:\FvttAssistant\release.ps1`。它会：跑 `tests\pl-mode-selftest\run-tests.ps1`（必须 36 passed）→ `build.ps1` 生成 `release\fvtt-assistant-v<version>.zip` → `git add -A` + commit `Release v<version>` + annotated tag `v<version>` → `git push origin main` 和 tag → `install.ps1` 把 skills 安装到 `D:\DND\5E\.agents\skills` → 校验哈希一致。
+   - 若 push 失败：不会更新运行环境；修好网络后先推 main + tag，再手动跑 `pwsh -File install.ps1 -SkillsDir D:\DND\5E\.agents\skills -SkipConfig`。
+   - 若 install/校验失败：发布已推送但运行环境不完整；修好后手动重跑 `install.ps1`。
+4. （可选）要附 zip 时在 GitHub 建 Release 上传 `release\*.zip`；本仓库默认不把 zip 入库。
+5. 只在发布时更新 `D:\DND\5E\.agents\skills`；平时 agent 使用 skill 时**不复制**，只读已安装副本。
 
 技能保持可迁移：skill 正文不要写死世界地址、账号、token id、对局记录、截图路径；实测记录/战役细节不要进仓库（放作者本地 `运维\案例\` 或另设文档）。
 

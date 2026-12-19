@@ -22,14 +22,14 @@ $OutputEncoding = [Text.Encoding]::UTF8
 
 $pkg = $PSScriptRoot
 $dist = Split-Path -Parent $pkg
-$workspace = Split-Path -Parent $dist
-$wsSrc = Join-Path $workspace '.agents\skills'
+$workspace = if ($dist) { Split-Path -Parent $dist } else { '' }
+$wsSrc = if ($workspace) { Join-Path $workspace '.agents\skills' } else { '' }
 $manifestPath = Join-Path $pkg 'manifest.json'
 $manifest = Get-Content -Raw -LiteralPath $manifestPath | ConvertFrom-Json -AsHashtable
 $version = [string]$manifest.version
 if (-not $version) { throw 'manifest.json 缺少 version' }
 
-$workspaceMode = Test-Path -LiteralPath (Join-Path $wsSrc 'fvtt-pl-mode\SKILL.md')
+$workspaceMode = [bool]$wsSrc -and (Test-Path -LiteralPath (Join-Path $wsSrc 'fvtt-pl-mode\SKILL.md'))
 if ($workspaceMode) {
   $mode = 'workspace'
   $sourceRoot = $wsSrc

@@ -4,7 +4,7 @@
 全部基于 **Foundry 13.x + dnd5e 5.x + midi-qol 13.x** 实测整理（基线：Foundry 13.351 / dnd5e 5.3.3 / midi-qol 13.0.63 / arcanedesk-cli 0.3.1，2026-12-19）；PL 模式为 v0.4.0 新增、v0.4.1 调整（权限交给 Foundry、任意字段；每次启动先问身份），离线自测通过、待真实玩家账号实测（见下文）。
 
 > **每次会话启动先问身份**：agent 会先问「这次您是 DM（默认）还是 PL（玩家）？」，未回答按 DM。答 PL 用 `skills\fvtt-onboarding\scripts\fvtt-mode.ps1 -Mode pl` 记录（DM 用 `-Mode dm`）；每次启动重新问。
-> **维护 / 二次开发先看 [MAINTAINING.md](MAINTAINING.md)**：谁是源（工作区 `.agents\skills\fvtt-*`）、谁是产物（本目录 `skills\`）、`build.ps1` 同步与打包、测试入口与已知缺口。
+> **维护 / 二次开发先看 [MAINTAINING.md](MAINTAINING.md)**：源 = 仓库 `skills\`；运行时安装副本（本机 `D:\DND\5E\.agents\skills\fvtt-*`）**只在发布新版本时由 `release.ps1` 自动更新**，skill 使用期间不复制；`build.ps1` 校验/打包；测试入口与已知缺口都在里面。
 >
 > **新用户先看 [ONBOARDING.md](ONBOARDING.md)**：需要你准备什么（FVTT 网址、一个给 agent 用的 GM 账号……）、怎么一键接入、体检怎么看。或直接在包目录跑 `pwsh -File onboard.ps1`（它也会先问身份）。
 > **你是玩家？** 看 **[PL-MODE.md](PL-MODE.md)**：与玩家同一账号、同一浏览器会话，不另开浏览器窗口；权限由 Foundry 账号决定，默认只监听+推荐，不自动执行。
@@ -108,6 +108,7 @@ pwsh -File .\onboard.ps1
 
 ## 版本
 
+v0.4.3 — 2026-12-19。新增发布脚本 `release.ps1`：发布新版本时一条命令完成「校验版本/README/tag → 36 项离线回归 → build 出 release zip → git commit/tag/push → install.ps1 更新运行环境 `D:\DND\5E\.agents\skills` → 校验哈希一致」。明确分工：**仓库 `skills\` 是唯一源；skill 使用期间只读已安装副本、不复制；只有发布时才更新 DND 目录下的 skill**。修复 `install.ps1`：已存在的同名 skill 目录整体替换（先删旧目录再复制），不再嵌套；`MAINTAINING.md` 补发布流程。
 v0.4.2 — 2026-12-19。为接手维护补自述：新增包根 **[MAINTAINING.md](MAINTAINING.md)**（源/产物目录、构建、测试入口、关键设计、坑与未验证项）与可运行构建脚本 **[build.ps1](build.ps1)**（`-CheckOnly` 校验 skills 与源一致；默认同步 + 校验 manifest + 按 `manifest.version` 打包 zip）。无行为变更；PL 离线自测仍 36 项通过。
 v0.4.1 — 2026-12-19。按用户反馈调整身份/权限设计：**每次会话启动先问身份（DM 默认 / PL 玩家）**，新增 `fvtt-onboarding\scripts\fvtt-mode.ps1 -Mode dm|pl` 写 `mode`；`onboard.ps1` 交互时也会先问身份。**权限交给 Foundry 账号**：移除 `deputy-common.ps1` 的 `mode=pl` 拦截、移除 PL 脚本的 `mode=pl` 强制与 `PL_REQUIRES_NON_GM`/`PL_WATCH_REFUSED` 拒绝；`fvtt-pl-actor.ps1` 取消字段白名单，任意字段/路径可尝试（`-Field`/`-Set`/`-PatchFile`，`-Item` 不限字段），仍保留默认预演、确认后 `-Apply`、回读与回执；`fvtt-check.ps1` 的 PL 分支对 GM 账号只 WARN 不 FAIL。保留用户明确要求：PL 不另开浏览器窗口（`fvtt-launch-chrome.ps1` 在 `mode=pl` 时仍拒绝）、默认不自动执行、执行不自动过回合。离线自测更新为 36 项通过。
 v0.4.0 — 2026-12-19。新增 **PL（玩家）模式**：新 skill `fvtt-pl-mode`（`fvtt-pl-status.ps1`、`fvtt-pl-actor.ps1`、`fvtt-pl-watch.ps1`、`fvtt-pl-recommend.ps1`、`fvtt-pl-execute.ps1`、`fvtt-pl-common.ps1` + 页面端 JS）、包根 `PL-MODE.md`；`.fvtt-assistant.json` 新增 `"mode": "gm"|"pl"`（缺省 gm；`FVTT_MODE` 可临时覆盖）——`mode=pl` 时所有 GM/副 DM 脚本（`deputy-common.ps1`）直接拒绝；`fvtt-check.ps1` / `fvtt-onboard.ps1` 支持 `-Mode pl`（只读 `--no-gm` 探测，**不启动浏览器**；体检看账号是否非 GM、dnd5e、是否有自己拥有的 Actor）；PL 模式与玩家本人同账号、同浏览器会话，默认只监听+推荐，玩家明确同意后一键执行（`execute-turn --no-gm`、`advance=false`），不写账本、不替玩家过回合。离线自测 34 项通过；真实玩家账号待实测。
