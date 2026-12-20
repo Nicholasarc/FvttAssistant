@@ -2,7 +2,7 @@
 
 PL 是给**玩家**用的**严格受限、防越权且防超游**的适度辅助：因为 Foundry VTT 客户端默认会把场景里未授权怪物的数据（甚至 `permission=0` 的精确 HP/AC/技能和 `hidden=true` 伏兵）同步到浏览器内存，且允许玩家修改自己角色卡的任意数值，所以**绝不能依赖 Foundry 自身权限把关**——必须由本套件在工具层面强制封堵越权读写。
 
-> **v0.5.0 架构升级**：新增统一 Node/TS 薄 CLI `fvtt-pl`（基于 Node.js 24 原生直连 CDP，消除 `pwsh` 与 `debug-eval` 子进程冷启动、不暴露 `debug-eval`、单 WebSocket `Hooks.on` 监听与异步右下角提醒卡）；引擎执行仍委托外部依赖 `arcanedesk-cli`（不随本包再分发）。旧版 `skills\fvtt-pl-mode\scripts\fvtt-pl-*.ps1` 技能脚本继续保留兼容。
+> **v0.7.0 架构说明**：全套件已完成统一 Node 24/TS CLI 化（`fvtt` / `fvtt-dm` / `fvtt-pl` / `fvtt actor` / `fvtt translate`，零第三方 npm 依赖，直连 CDP）；原有 `skills\fvtt-pl-mode\scripts\*.ps1` 已全部下线收束，顶层 Skill 统一命名为 **`fvtt-pl`**（角色卡叙事编辑与头像/汉化归入公用 **`fvtt-actor`**）。当前仅战斗动作一键执行仍委托外部依赖 `arcanedesk-cli`（不随本包再分发）。
 
 ## 身份与隔离：每次启动先问，默认 DM
 
@@ -10,9 +10,9 @@ PL 是给**玩家**用的**严格受限、防越权且防超游**的适度辅助
 
 > 这次您是 **DM（默认）** 还是 **PL（玩家）**？
 
-- 直接回车/不回答/说「默认」→ **DM**（走 `fvtt-onboarding` / `fvtt-arcanedesk-local` 的 GM 流程）。
-- 答 PL → 运行顶层命令 `fvtt mode pl`（或在交互终端直接运行 `fvtt mode` 菜单选择；兼容脚本 `skills\fvtt-onboarding\scripts\fvtt-mode.ps1 -Mode pl`），写 `"mode":"pl"`，并按本文件/`fvtt-pl-mode` 走。
-- **严格隔离**：`mode=pl` 时所有 GM / 副 DM 脚本（`deputy-common.ps1`）直接硬拒绝（`PL_MODE_BLOCKED`）；`fvtt-pl` 强制要求 `mode=pl` 且**强制非 GM 账号**（`PL_REQUIRES_NON_GM`），且 CLI 层面**彻底不暴露 `debug-eval`**。
+- 直接回车/不回答/说「默认」→ **DM**（走 `fvtt-onboarding` / `fvtt-dm` 的 GM 流程）。
+- 答 PL → 运行顶层命令 `fvtt mode pl`（或在交互终端直接运行 `fvtt mode` 菜单选择），写 `"mode":"pl"`，并按本文件 / `fvtt-pl` 走。
+- **严格隔离**：`mode=pl` 时所有 `fvtt-dm` 命令与 GM 专属角色操作直接硬拒绝（`PL_MODE_BLOCKED`）；`fvtt-pl` 强制要求 `mode=pl` 且**强制非 GM 账号**（`PL_REQUIRES_NON_GM`），且 CLI 层面**彻底不暴露 `debug-eval`**。
 
 ## 能做什么
 
@@ -24,9 +24,9 @@ PL 是给**玩家**用的**严格受限、防越权且防超游**的适度辅助
    - ② **事件驱动持续跨轮监听**：单 WebSocket 复用 + Foundry 原生 `Hooks.on('updateCombat'/'deleteCombat'/'createCombat')` 毫秒级唤醒，3+ 人团战前一位行动时弹出 `PL_ON_DECK` 与右下角现代提醒卡；每次在你的回合给完推荐后并行挂起 `--skip-turn-key` 监听下一轮。
    - ③ **可选一键执行**：你在对话里回一句「执行 A」，助手才委托外部 `arcanedesk-cli execute-turn --no-gm`（硬锁 `advance=false`）按顺序执行预排动作，绝不自动过回合。
 
-## 快速用法（v0.6.0 `fvtt-pl` CLI）
+## 快速用法（v0.7.0 `fvtt-pl` & `fvtt actor` CLI）
 
-安装（`install.ps1`）后可直接在任意终端使用 `fvtt-pl`（若未写入 PATH 垫片，可用 `node <skills>\fvtt-pl-mode\scripts\fvtt-pl.mjs` 替代）：
+安装（`install.ps1`）后可直接在任意终端使用 `fvtt` / `fvtt-pl`（若未写入 PATH 垫片，可用 `node <cli目录>\bin\fvtt-pl.ts` 替代）：
 
 ```powershell
 # 0. 切换身份 / 配置行动风格偏好（资源策略、战术优先级、是否启用快捷行动面板）

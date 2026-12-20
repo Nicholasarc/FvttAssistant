@@ -1,10 +1,21 @@
-#requires -Version 7
+﻿#requires -Version 7
 <#
-  FVTT 套组包根入口：只读体检（转发给 skills\fvtt-onboarding\scripts\fvtt-check.ps1）。
-  例:
-    pwsh -File check.ps1                                  # 从当前目录向上找 .fvtt-assistant.json
+  FVTT Assistant 包根入口：原生 CDP 只读体检（转发至统一 Node CLI: cli\bin\fvtt.ts check）。
+  示例:
+    pwsh -File check.ps1
     pwsh -File check.ps1 -ConfigPath D:\ws\.fvtt-assistant.json
-    pwsh -File check.ps1 -LocalOnly                       # 只查本机环境
+    pwsh -File check.ps1 -LocalOnly
 #>
-& (Join-Path $PSScriptRoot 'skills\fvtt-onboarding\scripts\fvtt-check.ps1') @args
+param(
+  [string]$ConfigPath = '',
+  [switch]$LocalOnly,
+  [switch]$Json,
+  [int]$TimeoutSec = 15
+)
+$cliArgs = @('check')
+if ($ConfigPath) { $cliArgs += @('--config', $ConfigPath) }
+if ($LocalOnly) { $cliArgs += '--local-only' }
+if ($Json) { $cliArgs += '--json' }
+if ($TimeoutSec -gt 0) { $cliArgs += @('--timeout', [string]($TimeoutSec * 1000)) }
+& node (Join-Path $PSScriptRoot 'cli\bin\fvtt.ts') @cliArgs
 exit $LASTEXITCODE

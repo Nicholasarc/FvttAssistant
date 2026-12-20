@@ -1,8 +1,8 @@
 # 依赖与可选组件安装（ArcaneDesk CLI / 5E 不全书）
 
-> 一句话：**必需** = PowerShell 7 + Node.js 24.x + Chrome + `arcanedesk-cli`；**可选** = 5E 不全书搜索服务（规则原文/译名速查与人物卡翻译本地查名用）、Python + Pillow（做 token 头像时）。
-> **外部资源独立原则**：本包（含 v0.5.0 新增的零依赖 `cli/` 薄 CLI）**绝不打包或再分发** `arcanedesk-cli` 与 5E 不全书引擎——它们始终作为独立外部依赖由用户按本文档自行安装与更新。
-> 不装 5E 不全书不影响连接、战斗、布怪、导入、token；不装 Python 不影响除 token 裁切外的功能。
+> 一句话：**必需** = Node.js 24.x + Chrome（连接体检、场景、Token、账本、移动、模板、Effect、监听、角色 CRUD/建卡/传图、Plutonium 导入、规则与汉化均已原生直连 CDP）；**战斗执行当前外部依赖** = `arcanedesk-cli`（仅用于战斗动作委托，计划在下一阶段原生替换）；**可选** = 5E 不全书（规则原文/译名/离线汉化）、Python + Pillow（裁切圆环 token 与底图格网预览）。
+> **外部资源独立原则**：本包（零运行时依赖的 `cli/` 薄 CLI）**绝不打包或再分发** `arcanedesk-cli` 与 5E 不全书引擎——它们始终作为独立外部依赖由用户按本文档自行安装与更新。
+> 本套件已完成全量 CLI 化，**不再要求安装任何上游 `arcane-*` Skill 文档**。
 
 ## A. ArcaneDesk CLI（必需，连接 Foundry 的底座）
 
@@ -22,27 +22,11 @@ arcanedesk-cli --version        # 期望 >= 0.3.0；本包基线 0.3.1
 - 已装旧版要升级：`arcanedesk-cli update cli --json`（上游文档口径），然后再 `--version` 核对。
 - 装完提示找不到命令：重开一个终端再试。
 
-### A3. 上游技能（建议装；脚本不依赖它们才能跑）
+### A3. 上游技能（不再需要）
 
-本包**不复制**上游三个“先读”文档技能：`arcanedesk-cli`、`arcane-cli-shared`、`arcane-cli-troubleshooting`。按上游 `arcanedesk-cli/setup.md` 装：
+完成 v0.7.0 全量 CLI 化后，所有操作均通过本仓库的 `fvtt` / `fvtt-dm` / `fvtt-pl` / `fvtt actor` / `fvtt translate` 执行，**不再需要安装上游 `arcanedesk-cli` / `arcane-cli-shared` / `arcane-cli-troubleshooting` 等 Skill 副本**（本包也不包含、不复制任何上游 Skill）。
 
-1. 用官方 Skills CLI 装单入口技能（按你的 agent 选 `--agent`；下面以 Kimi Code CLI 为例，用户级加 `-g`）：
-
-   ```powershell
-   npx skills add tanis90/arcanedesk --skill arcanedesk-cli --agent kimi-code-cli --copy -g -y
-   ```
-
-   其它 agent 可去掉 `--agent` 让它交互选择目标；装到项目级就去掉 `-g`。
-
-2. 用 CLI 拉领域技能（`arcane-cli-shared`、`arcane-cli-troubleshooting` 等）：
-
-   ```powershell
-   arcanedesk-cli skill pull --out <目录>
-   ```
-
-   拉到的是受管目录，CLI 不会替你写进 agent 的 skills 目录：按你的 agent 约定放好（本工作区是平铺成 `<工作区>\.agents\skills\arcane-cli-shared\SKILL.md` 这样每领域一个目录）。更新同一受管目录用 `--update`；`--offline` 只在明确要 CLI 内置 baseline 时用。完整规则看上游 `arcanedesk-cli/setup.md`。
-3. 查看状态：`arcanedesk-cli setup --json`（看 `skills.directory` / `skills.installedValid` 等；只说明安装，不等于已连上 Foundry）。
-4. 真正的验收是接入自己的世界：跑包根 `onboard.ps1`，或 `check.ps1` / `fvtt-check.ps1`（详见 `ONBOARDING.md`）。
+若你仍希望自行手工调试底层 `arcanedesk-cli`，可按上游官方文档另行安装；日常使用本套件直接运行 `fvtt check` 验证接入即可。
 
 ### A4. 常见问题
 

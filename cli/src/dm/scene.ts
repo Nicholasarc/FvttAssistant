@@ -1,10 +1,15 @@
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { CdpSession } from '../core/cdp.ts';
 import { CliError } from '../core/errors.ts';
 import { loadDmConfig, parseFloatArg } from './guards.ts';
 import { runDmSnippet } from './snippets.ts';
+
+const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
+const GRID_PREVIEW_PY = path.resolve(THIS_DIR, '..', 'helpers', 'grid-preview.py');
 
 interface SceneTokenSummary {
   id: string;
@@ -85,6 +90,7 @@ function printHelp(): void {
       '  fvtt-dm scene [show] [options]                       查看当前场景尺寸/0-based 可玩格网/已有 Token/墙体',
       '  fvtt-dm scene list [options]                         列出世界内所有场景',
       '  fvtt-dm scene capture --out <file.png> [options]     直连 CDP 截屏（可选先 pan 到指定格与缩放）',
+      '  fvtt-dm scene grid-preview <src> <out> [options]     离线给地图底图叠加编号格网（依赖 Python Pillow）',
       '',
       '选项:',
       '  --scene-id <id>     指定场景 ID（默认当前画布/激活场景）',
@@ -93,6 +99,7 @@ function printHelp(): void {
       '  --pan-col <n>       capture 前居中到 0-based 列',
       '  --pan-row <n>       capture 前居中到 0-based 行',
       '  --scale <n>         capture 前缩放倍率（如 0.6）',
+      '  --grid/--cols/--rows/--width/--crop/--every/--font   grid-preview 参数',
       '  --json              输出 JSON',
       '  --config <path>     指定配置文件路径'
     ].join('\n')
@@ -109,12 +116,25 @@ export async function runSceneCommand(argv: string[]): Promise<number> {
   let sub = 'show';
   let rest = argv;
   if (argv[0] && !argv[0].startsWith('-')) {
-    if (argv[0] === 'show' || argv[0] === 'list' || argv[0] === 'capture') {
+    if (argv[0] === 'show' || argv[0] === 'list' || argv[0] === 'capture' || argv[0] === 'grid-preview') {
       sub = argv[0];
       rest = argv.slice(1);
     } else {
-      throw new CliError('SCENE_UNKNOWN_SUB', `未知 scene 子命令: ${argv[0]}（可用: show, list, capture）`, 2);
+      throw new CliError('SCENE_UNKNOWN_SUB', `未知 scene 子命令: ${argv[0]}（可用: show, list, capture, grid-preview）`, 2);
     }
+  }
+
+  if (sub === 'grid-preview') {
+    if (rest.includes('-h') || rest.includes('--help')) {
+      printHelp();
+      return 0;
+    }
+    const pyExe = process.env.FVTT_PYTHON || 'python';
+    const res = spawnSync(pyExe, [GRID_PREVIEW_PY, ...rest], { stdio: 'inherit', windowsHide: true });
+    if (res.error) {
+      throw new CliError('GRID_PREVIEW_EXEC_ERROR', `调用 Python grid-preview 失败: ${res.error.message}`);
+    }
+    return res.status ?? 1;
   }
 
   const { values } = parseArgs({

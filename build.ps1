@@ -29,7 +29,7 @@ $manifest = Get-Content -Raw -LiteralPath $manifestPath | ConvertFrom-Json -AsHa
 $version = [string]$manifest.version
 if (-not $version) { throw 'manifest.json 缺少 version' }
 
-$workspaceMode = [bool]$wsSrc -and (Test-Path -LiteralPath (Join-Path $wsSrc 'fvtt-pl-mode\SKILL.md'))
+$workspaceMode = [bool]$wsSrc -and (Test-Path -LiteralPath (Join-Path $wsSrc 'fvtt-pl\SKILL.md'))
 if ($workspaceMode) {
   $mode = 'workspace'
   $sourceRoot = $wsSrc
@@ -38,8 +38,8 @@ if ($workspaceMode) {
 } else {
   $mode = 'repo'
   $sourceRoot = Join-Path $pkg 'skills'
-  if (-not (Test-Path -LiteralPath (Join-Path $sourceRoot 'fvtt-pl-mode\SKILL.md'))) {
-    throw ("找不到技能源目录：工作区模式需要 {0}\fvtt-pl-mode\SKILL.md；仓库模式需要 {1}\fvtt-pl-mode\SKILL.md" -f $wsSrc, $sourceRoot)
+  if (-not (Test-Path -LiteralPath (Join-Path $sourceRoot 'fvtt-pl\SKILL.md'))) {
+    throw ("找不到技能源目录：工作区模式需要 {0}\fvtt-pl\SKILL.md；仓库模式需要 {1}\fvtt-pl\SKILL.md" -f $wsSrc, $sourceRoot)
   }
   $packagedSkillsDir = $sourceRoot
   $zipPath = Join-Path $pkg ("release\fvtt-assistant-v{0}.zip" -f $version)
@@ -137,11 +137,13 @@ try {
   [System.IO.Compression.ZipFile]::CreateFromDirectory($stagePkg, $zipPath, [System.IO.Compression.CompressionLevel]::Optimal, $true)
   $z = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
   try {
-    $hasPl = @($z.Entries | Where-Object { $_.FullName -eq 'fvtt-assistant/skills/fvtt-pl-mode/SKILL.md' }).Count -gt 0
+    $hasPl = @($z.Entries | Where-Object { $_.FullName -eq 'fvtt-assistant/skills/fvtt-pl/SKILL.md' }).Count -gt 0
+    $hasDm = @($z.Entries | Where-Object { $_.FullName -eq 'fvtt-assistant/skills/fvtt-dm/SKILL.md' }).Count -gt 0
+    $hasActor = @($z.Entries | Where-Object { $_.FullName -eq 'fvtt-assistant/skills/fvtt-actor/SKILL.md' }).Count -gt 0
     $hasCli = @($z.Entries | Where-Object { $_.FullName -eq 'fvtt-assistant/cli/bin/fvtt-pl.ts' }).Count -gt 0
     $hasDmCli = @($z.Entries | Where-Object { $_.FullName -eq 'fvtt-assistant/cli/bin/fvtt-dm.ts' }).Count -gt 0
     $bad = @($z.Entries | Where-Object { $_.FullName -match '/\.git/|/tests/|/release/|/node_modules/' }).Count
-    Write-Output ("ZIP {0} entries={1} bytes={2} hasPlSkill={3} hasCli={4} hasDmCli={5} unwanted={6}" -f $zipPath, $z.Entries.Count, (Get-Item -LiteralPath $zipPath).Length, $hasPl, $hasCli, $hasDmCli, $bad)
+    Write-Output ("ZIP {0} entries={1} bytes={2} hasPl={3} hasDm={4} hasActor={5} hasCli={6} hasDmCli={7} unwanted={8}" -f $zipPath, $z.Entries.Count, (Get-Item -LiteralPath $zipPath).Length, $hasPl, $hasDm, $hasActor, $hasCli, $hasDmCli, $bad)
   } finally { $z.Dispose() }
 } finally {
   Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue

@@ -1,3 +1,4 @@
+import { runActorDomainCommand } from '../actor/index.ts';
 import { extractErrorMessage, isCliError } from '../core/errors.ts';
 import { runActionCommand } from './action.ts';
 import { runActionsCommand, runUsesCommand } from './actions.ts';
@@ -9,6 +10,7 @@ import { runJournalCommand } from './journal.ts';
 import { runLedgerCommand } from './ledger.ts';
 import { runManualCommand } from './manual.ts';
 import { runMoveCommand } from './move.ts';
+import { runPlutoniumCommand } from './plutonium.ts';
 import { runRulesCommand } from './rules.ts';
 import { runRunnerCommand } from './runner.ts';
 import { runSceneCommand } from './scene.ts';
@@ -21,14 +23,15 @@ import { runWatchCommand } from './watch.ts';
 function printDmHelp(): void {
   console.log(
     [
-      'FVTT Assistant · DM / 副 DM 薄 CLI（v0.6.1）',
+      'FVTT Assistant · DM / 副 DM 薄 CLI（v0.7.0）',
       '用法: fvtt-dm <subcommand> [options]',
       '',
       '备团 / 场景 / 布场（非战斗态可用）:',
-      '  scene      场景快照/0-based 可玩格网/已有 Token/墙体与截屏（show | list | capture，支持 --ascii）',
-      '  actors     紧凑角色与怪物目录/异常标记/精简战力卡（list | show，支持 --type/--folder/--min-cr/--max-cr）',
+      '  scene      场景快照/0-based 可玩格网/已有 Token/墙体/截屏/底图格网预览（show | list | capture | grid-preview）',
+      '  actors     紧凑角色目录与战力卡（list | show，也可转发 set | item | create | set-token | make-token 至 fvtt actor）',
       '  token      防呆批量部署/移动/删除/校验（list | spawn | update | remove | validate，强制绑定 actorId）',
       '  encounter  2024 DMG 遭遇 XP 预算与怪群平衡校验（budget，纯离线或直连读取队伍/怪物）',
+      '  plutonium  5e.tools / Plutonium 怪物检索、战力卡与程序化导入（candidates | statblock | import）',
       '  journal    仅 GM 可见日志管理（list | create | update | delete）',
       '',
       '只读 / 战况 / 会话 / 监听:',
@@ -48,8 +51,8 @@ function printDmHelp(): void {
       '  template   模板法术（CDP bringToFront + midi-qol 自动结算）',
       '  aoe        手动多目标豁免结算（兜底）',
       '  manual     手动结算模板（damage | heal | temp | set-hp | consume | condition | deathsave | chat）',
-      '  effect     ActiveEffect 工具箱（list | show | create | delete，含 DAE 键校验）',
-      '  rules      5E 不全书本地规则速查',
+      '  effect     ActiveEffect 工具箱（templates | list | show | create | delete，含 DAE 键校验与内置模板）',
+      '  rules      5E 不全书规则速查（HTTP 服务 / --content <index> / --local 离线 data.js）',
       '',
       '运行 fvtt-dm <subcommand> --help 查看详细参数。'
     ].join('\n')
@@ -63,7 +66,7 @@ export async function runDmCli(argv: string[]): Promise<number> {
     return 0;
   }
   if (sub === '-v' || sub === '--version') {
-    console.log('0.6.1');
+    console.log('0.7.0');
     return 0;
   }
 
@@ -72,13 +75,20 @@ export async function runDmCli(argv: string[]): Promise<number> {
       case 'scene':
         return await runSceneCommand(rest);
       case 'actors':
-      case 'actor':
+      case 'actor': {
+        const subAct = (rest[0] ?? '').toLowerCase();
+        if (['set', 'item', 'items', 'create', 'build-create', 'set-token', 'make-token', 'translate'].includes(subAct)) {
+          return await runActorDomainCommand(rest);
+        }
         return await runActorsCommand(rest);
+      }
       case 'token':
       case 'tokens':
         return await runTokenCommand(rest);
       case 'encounter':
         return await runEncounterCommand(rest);
+      case 'plutonium':
+        return await runPlutoniumCommand(rest);
       case 'journal':
         return await runJournalCommand(rest);
       case 'state':
@@ -112,7 +122,7 @@ export async function runDmCli(argv: string[]): Promise<number> {
         return await runRulesCommand(rest);
       default:
         console.error(
-          `DM_UNKNOWN_COMMAND 未知 fvtt-dm 子命令: ${sub}（可用: scene, actors, token, encounter, journal, state, actions, uses, session, watch, ledger, move, action, run, template, aoe, manual, effect, rules）`
+          `DM_UNKNOWN_COMMAND 未知 fvtt-dm 子命令: ${sub}（可用: scene, actors, token, encounter, plutonium, journal, state, actions, uses, session, watch, ledger, move, action, run, template, aoe, manual, effect, rules）`
         );
         return 1;
     }

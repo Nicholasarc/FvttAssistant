@@ -7,16 +7,47 @@
 ## [Unreleased]
 
 ### 当前进度
-- （暂无未发布改动）
+- v0.7.0（方案 1：全量 CLI 化 + 4 Skill 收束 + 本机副本清理）已完成并提交。
+- 所有非战斗能力（连接体检 `check`、专用 Chrome 启动 `launch`、一键引导 `onboard`、场景/Token/账本/移动/模板/AoE/手动兜底/Effect/监听、公用角色卡 `fvtt actor` 含原生 `Actor.create`/`FilePicker.upload`/内嵌 Item CRUD、Plutonium 导入、规则检索、离线汉化 `fvtt translate`）均已原生实现，不新增任何 `arcanedesk-cli` 依赖。
+- 战斗引擎抽象接口 [cli/src/core/combat-engine.ts](cli/src/core/combat-engine.ts) 已建好，外部 `arcanedesk-cli` 调用已完全收口到 [cli/src/core/arcanedesk.ts](cli/src/core/arcanedesk.ts) 的战斗委托方法，准备进入 **第二阶段：原生战斗引擎重构，彻底脱离 `arcanedesk-cli`**。
 
 ### 已知问题 / 待改进
-1. **宿主 Job Object 会回收 detached 弹窗子进程**：部分 Agent 宿主在 `watch` 退出时会杀死进程树，导致 `notify.ts` 的 `detached` `powershell.exe` 来不及启动。当前 workaround 是在 `fvtt-pl-mode/SKILL.md` 中约定收到 `PL_ON_DECK`/`PL_MY_TURN` 时由宿主以后台任务直接拉起 `notify-win.ps1`。
-2. **`cast-prompt` 弹窗可能开在后台 Chrome 窗口**：已加 `bringToFront()` + `window.focus()` + 同名去重，但如果 Chrome 本身在系统后台，Windows 仍可能只闪烁任务栏而不强制抢焦点。
-3. **Windows PowerShell 调 `fvtt*.cmd --json` 会被 `cmd.exe` 剥离双引号**：推荐 Windows 下始终使用 `--file <path>`。
-4. **待补自动化测试**：`cast-prompt` 与 `notify-win.ps1` 交互按钮目前靠真机实测，尚未加入离线回归 harness。
+1. **v0.7.0 新增原生 CDP 命令尚待真实 Foundry 实测**：`fvtt check`、`fvtt actor create --apply`、`fvtt actor set-token`、`fvtt actor item *`、`fvtt-dm plutonium *` 目前已通过离线 Fake CDP 回归（`extended-cli.test.ts` 16 passed），但尚未在真实 Foundry 13.351 / dnd5e 5.3.3 世界跑实机验收（重点核对 `FilePicker.upload` 与 `Plutonium` CDN 拉取）。
+2. **宿主 Job Object 会回收 detached 弹窗子进程**：部分 Agent 宿主在 `watch` 退出时会杀死进程树，导致 `notify.ts` 的 `detached` `powershell.exe` 来不及启动。
+3. **`cast-prompt` 弹窗可能开在后台 Chrome 窗口**：已加 `bringToFront()` + `window.focus()` + 同名去重，但如果 Chrome 本身在系统后台，Windows 仍可能只闪烁任务栏而不强制抢焦点。
+4. **Windows PowerShell 调 `fvtt*.cmd --json` 会被 `cmd.exe` 剥离双引号**：推荐 Windows 下始终使用 `--file <path>`。
+5. **待补自动化测试**：`cast-prompt` 与 `notify-win.ps1` 交互按钮目前靠真机实测，尚未加入离线回归 harness。
 
-### 下一步待办
+### 下一步待办（新会话直接从这里接手：第二阶段 · 原生战斗引擎去 `arcanedesk-cli`）
+- [ ] **Step 2.1（接通引擎切换层）**：将 `cli/src/dm/{action,actions,runner,state,template}.ts` 与 `cli/src/pl/{execute,recommend,state}.ts` 改为经 `getCombatEngine(cfg)` 调用，支持 `.fvtt-assistant.json` 的 `"engine": "native" | "arcanedesk"` 双轨切换。
+- [ ] **Step 2.2（原生战斗上下文与回合推进）**：在 `cli/src/core/native-combat.ts` + 浏览器脚本中实现 `nextDmTurn`（`game.combat.nextTurn()`）与原生 `getTurnContext` / `getBattleContext` / `getTokenActions`（从 `game.combat` + `actor.items` + `item.system.activities` 生成标准化动作表与 `inputContract`；PL 路径从页面源头直接物理隔离敌方数据，无需二次清洗）。
+- [ ] **Step 2.3（原生战斗执行引擎）**：实现原生 `useDmAction` / `executeDmTurn` / `executePlTurn`——复用 `cli/src/dm/browser/template.js` 已跑通的 `CdpSession.bringToFront()` + `updateTokenTargets` + `activity.use({ midiOptions: { workflowOptions }, spell })` + `MidiQOL` workflow 完成/弹窗挂起（`RESOLVE_DIALOG`）检测 + 前后 HP/tempHP/状态/法术位 `tokenDiffs` 采集；PL 路径继续硬锁 `advance=false` 与非 GM 校验。
+- [ ] **Step 2.4（离线回归 + 真实 Foundry 双轨实测）**：补齐 `NativeFoundryEngine` 离线单测；在真实 Foundry `13.351` / `dnd5e 5.3.3` / `Midi-QOL 13.0.63` 实测 DM 怪群战斗与 PL 攻击/施法/升环/反应/弹窗，同时顺带实机验收 v0.7.0 新增的 `fvtt check` / `fvtt actor create & set-token` / `fvtt-dm plutonium`。
+- [ ] **Step 2.5（拔掉 `arcanedesk-cli` 依赖）**：实机验收稳定后移除 `cli/src/core/arcanedesk.ts` 外部依赖，更新 `DEPENDENCIES.md` / `manifest.json`，升级发布 **v1.0.0**。
 - [ ] 可选：在 `PL ACTIONS` 里标注当前法术位已空的法术（避免 3 环已空时误推荐 `Fireball`/`Fly`/`Counterspell`）。
+
+---
+
+## [v0.7.0] - 2026-12-20
+
+### 核心变更（全量 CLI 化 + 14→4 Skill 瘦身收束 + 本机多副本清理；离线全量回归 103 项全绿）
+- **剩余旧 Skill 能力全量 CLI 化（原生 CDP / 纯离线，零新增 `arcanedesk-cli` 依赖）**：
+  - 入口与连接：`fvtt onboard`、`fvtt launch`（独立 `chrome-profile[-pl]` + 仅 `127.0.0.1`）、`fvtt check`（原生 CDP 体检，替代 `arcanedesk-cli tabs/doctor/world-info`）；根目录 `onboard.ps1` / `check.ps1` 改为薄转发器。
+  - 公用角色卡域（DM & PL 共享 + 统一 `mode` 策略门禁）：新增顶层 `fvtt actor`（`cli/src/actor/`）覆盖 `list / show / set / item <list|show|backup|copy|create|update|delete> / make-token / create / set-token / translate`。PL 模式自动收紧至仅本人 `isOwner` + 叙事白名单，硬拒 GM 专属操作（`PL_MODE_BLOCKED`）；DM 模式支持原生 CDP `Actor.create`（`requestId` 幂等防重）与 `FilePicker.upload`。原有 `fvtt-dm actors` 与 `fvtt-pl actor` 保留无缝兼容。
+  - 离线人物卡汉化：新增 `fvtt translate <extract|apply|compare|lookup|passage|glossary>` 与公共语料模块 `cli/src/core/corpus.ts`，硬锁 `class/subclass/race/background` 与 0 违规校验。
+  - DM 备团与效果补齐：新增 `fvtt-dm plutonium <candidates|statblock|import>`、`fvtt-dm scene grid-preview`、`fvtt-dm rules --content <index> / --local`、`fvtt-dm effect templates / --template <name>`；静态资产与 Python 辅助脚本收口至 `cli/assets/` 与 `cli/src/helpers/`。
+  - 战斗解耦边界：新增 `cli/src/core/combat-engine.ts` 接口，为第二阶段彻底脱离 `arcanedesk-cli` 做好接口隔离。
+- **Skill 体系收束与本机清理**：
+  - 原 14 个 `fvtt-*`（106,813 字符正文 + 53 个旧脚本）收束为 **4 个精简核心 Skill**（`fvtt-onboarding`、`fvtt-dm`、`fvtt-pl`、`fvtt-actor`，合计 9,556 字符、降重 91.1%、0 遗留脚本），深度知识无损下沉至按需读取的 `references/`。
+  - `install.ps1` 新增 `-LinkCli`（开发态全局垫片直指仓库源码，免复制）与 `-CleanObsolete`；同步更新 `manifest.json`、`build.ps1`、`release.ps1`、`README.md`、`DEPENDENCIES.md`、`MAINTAINING.md`。
+  - 本机重复副本清理（备份于 `C:\Users\nicho\.fvtt-assistant\backup\cleanup-20261220\`）：移出 `~/.claude/skills` 与 `~/.codex/skills` 中全部 21 个 `fvtt-*/arcane*` 副本，移出 `D:\DND\5E\.agents\fvtt-cli` 重复副本，将 `D:\DND\5E\.agents\skills` 同步为 4 个精简 `fvtt-*`（0 个上游 `arcane-*`），完整保留 `chrome-profile*`。
+- **离线回归与构建门禁全绿**：
+  - `tests/pl-mode-selftest/pl-cli.test.ts`：**53 passed, 0 failed**
+  - `tests/dm-cli-selftest/dm-cli.test.ts`：**34 passed, 0 failed**
+  - `tests/cli-extended-selftest/extended-cli.test.ts`（新增）：**16 passed, 0 failed**
+  - `tests/dm-session-selftest/session.test.cjs`：**PASS**
+  - `tests/dm-session-selftest/run-tests.ps1`：**SYNTAX_AND_GUARD_OK**（含 `skills/` 零旧脚本守卫）
+  - `build.ps1 -CheckOnly`：**CHECK-OK**
 
 ---
 

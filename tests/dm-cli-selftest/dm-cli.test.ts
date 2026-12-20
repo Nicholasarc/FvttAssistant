@@ -13,7 +13,6 @@ const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(THIS_DIR, '..', '..');
 const FVTT_ROOT_BIN = path.join(REPO_ROOT, 'cli', 'bin', 'fvtt.ts');
 const FVTT_DM_BIN = path.join(REPO_ROOT, 'cli', 'bin', 'fvtt-dm.ts');
-const FVTT_DM_MJS = path.join(REPO_ROOT, 'skills', 'fvtt-combat-dm', 'scripts', 'fvtt-dm.mjs');
 const MOCK_CLI = path.join(THIS_DIR, 'mock-arcanedesk.mjs');
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fvtt-dm-cli-test-'));
@@ -407,22 +406,24 @@ try {
     resetState();
   });
 
-  await test('D0c 根入口 fvtt dm 与兜底启动器 fvtt-dm.mjs 可用', async () => {
+  await test('D0c 根入口 fvtt dm 与 fvtt actor 可用', async () => {
     const r1 = await runNode(FVTT_ROOT_BIN, ['dm', 'state', '--quick']);
     assert.equal(r1.code, 0);
     assert.match(r1.stdout, /BATTLE cmb-1 R2 i0/);
-    const r2 = await runNode(FVTT_DM_MJS, ['state', '--quick']);
+    const r2 = await runNode(FVTT_ROOT_BIN, ['actor', '--help']);
     assert.equal(r2.code, 0);
-    assert.match(r2.stdout, /BATTLE cmb-1 R2 i0/);
+    assert.match(r2.stdout, /fvtt actor/);
   });
 
-  await test('D0d cli/src/dm/browser 共享库与 skills 源码一致', async () => {
-    const s1 = fs.readFileSync(path.join(REPO_ROOT, 'skills', 'fvtt-combat-dm', 'scripts', 'session.js'), 'utf8');
-    const c1 = fs.readFileSync(path.join(REPO_ROOT, 'cli', 'src', 'dm', 'browser', 'session.js'), 'utf8');
-    assert.equal(s1, c1, 'session.js mismatch');
-    const s2 = fs.readFileSync(path.join(REPO_ROOT, 'skills', 'fvtt-deputy-dm', 'scripts', 'deputy-lib.js'), 'utf8');
-    const c2 = fs.readFileSync(path.join(REPO_ROOT, 'cli', 'src', 'dm', 'browser', 'deputy-lib.js'), 'utf8');
-    assert.equal(s2, c2, 'deputy-lib.js mismatch');
+  await test('D0d cli/src/dm/browser 与 actor/browser 核心浏览器脚本完备', async () => {
+    for (const rel of [
+      ['cli', 'src', 'dm', 'browser', 'session.js'],
+      ['cli', 'src', 'dm', 'browser', 'deputy-lib.js'],
+      ['cli', 'src', 'dm', 'browser', 'plutonium.js'],
+      ['cli', 'src', 'actor', 'browser', 'actor-ops.js']
+    ]) {
+      assert.ok(fs.existsSync(path.join(REPO_ROOT, ...rel)), `missing ${rel.join('/')}`);
+    }
   });
 
   // ==================== D1 state ====================

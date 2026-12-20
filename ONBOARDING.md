@@ -3,9 +3,9 @@
 这套技能让 AI agent 在你的 **Foundry VTT（dnd5e）** 世界里干活：连接与体检、布怪/遭遇设计、导入怪物法术、战斗代操、副 DM 账本、角色卡维护与翻译等。
 第一次用只需要先把**连接**打通；可选模块之后按需要再装。
 
-> **每次会话启动先问身份**：agent 第一件事会问「这次您是 DM（默认）还是 PL（玩家）？」；未回答/默认按 DM。答 PL 后用 `skills\fvtt-onboarding\scripts\fvtt-mode.ps1 -Mode pl` 记录（答 DM 用 `-Mode dm`）；`onboard.ps1` 交互运行时也会先问。`mode` 只是身份标记，权限由 Foundry 账号决定——不再按 mode 封禁 GM/副 DM 脚本。
+> **每次会话启动先问身份**：agent 第一件事会问「这次您是 DM（默认）还是 PL（玩家）？」；未回答/默认按 DM。答 PL 后用 `fvtt mode pl` 切换（答 DM 用 `fvtt mode dm`）；`fvtt onboard`（或 `onboard.ps1`）交互运行时也会先问。`mode=pl` 与 GM/副 DM 命令严格硬隔离（`PL_MODE_BLOCKED`），且 PL 强制非 GM 账号、防超游读遮罩与叙事写白名单。
 >
-> **你是玩家？** 请看 [PL-MODE.md](PL-MODE.md)，不要照搬这里的 GM 流程：PL 使用**你本人已登录的浏览器**（同一账号、同一浏览器会话，不另开窗口/profile），在 `.fvtt-assistant.json` 里设 `"mode": "pl"`，或跑 `onboard.ps1 -Mode pl -TargetUrl <网址>`（PL 身份下 onboard **不启动浏览器**）。能力：改角色卡（任意可写字段，权限交给 Foundry；预演→确认→回读）、监听自己的回合、战术推荐、你同意后一键执行。
+> **你是玩家？** 请看 [PL-MODE.md](PL-MODE.md)：运行 `fvtt onboard --mode pl --target-url <网址>` 或 `fvtt launch` 启动独立的 `chrome-profile-pl` 专用窗口（不碰日常浏览器），用你的玩家（非 GM）账号登录即可。能力：改自己角色卡的叙事文本（`fvtt actor set`）、监听自己的回合、战术推荐、确认后一键执行。
 
 ## 一、先准备三样东西
 
@@ -41,18 +41,13 @@
 
 ### 路径 A：自己跑一键引导（推荐）
 
-需要：PowerShell 7（`pwsh`）、Node.js 24.x、`arcanedesk-cli`、Chrome。缺 `arcanedesk-cli` 时先装：
+需要：Node.js 24.x、Chrome（连接/体检/场景/角色/Token/汉化已全部原生 CDP 直连；战斗执行当前仍需 `arcanedesk-cli`：`npm install -g @arcanedesk-cli/cli@latest`，详见 **[DEPENDENCIES.md](DEPENDENCIES.md)**；不再需要安装任何上游 `arcane-*` Skill）。
+
+然后在仓库/包目录里运行：
 
 ```powershell
-npm install -g @arcanedesk-cli/cli@latest
-```
-
-上游文档技能（`arcanedesk-cli` / `arcane-cli-shared` / `arcane-cli-troubleshooting`）以及可选的 **5E 不全书搜索服务**（`fvtt-rules-lookup.ps1` / 人物卡翻译查译名用）的安装、配置与验证步骤见 **[DEPENDENCIES.md](DEPENDENCIES.md)**。
-
-然后在解压后的包目录里运行：
-
-```powershell
-pwsh -File .\onboard.ps1
+fvtt onboard
+# 或包根兼容入口: pwsh -File .\onboard.ps1
 ```
 
 （如果被执行策略拦住：`pwsh -ExecutionPolicy Bypass -File .\onboard.ps1`。）

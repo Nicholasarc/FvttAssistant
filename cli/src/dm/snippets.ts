@@ -21,7 +21,8 @@ export type DmSnippetName =
   | 'actors'
   | 'scene'
   | 'token'
-  | 'journal';
+  | 'journal'
+  | 'plutonium';
 
 const cache = new Map<string, string>();
 

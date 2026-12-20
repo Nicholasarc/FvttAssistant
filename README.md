@@ -3,36 +3,24 @@
 一套面向 Foundry VTT（dnd5e）的 agent 技能集合：新用户接入、连接、代操战斗、副 DM 账本与工具、遭遇设计、角色卡维护/翻译、数据模型与本地化排障，以及面向**玩家**的 **PL 模式**（改自己的卡、监听自己的回合、战术推荐、确认后一键执行）。
 全部基于 **Foundry 13.x + dnd5e 5.x + midi-qol 13.x** 实测整理（基线：Foundry 13.351 / dnd5e 5.3.3 / midi-qol 13.0.63 / arcanedesk-cli 0.3.1，2026-12-19）；PL 模式在 v0.4.4 完成真实非 GM 玩家账号全链路实测与防越权/防超游加固（详见 [PL-MODE.md](PL-MODE.md)）。
 
-> **每次会话启动先问身份**：agent 会先问「这次您是 DM（默认）还是 PL（玩家）？」，未回答按 DM。用户可直接运行顶层命令 `fvtt mode`（交互菜单选择进入 DM/PL），或 `fvtt mode dm` / `fvtt mode pl`（兼容脚本：`skills\fvtt-onboarding\scripts\fvtt-mode.ps1 -Mode dm|pl`）；每次启动重新问。
-> **统一薄 CLI**：`fvtt`（顶层入口，`mode` / `dm` / `pl`）、`fvtt-dm`（DM/副 DM 19 个备团/布场/战斗/账本子命令）、`fvtt-pl`（PL 玩家防超游子命令）；全部零第三方依赖（Node 24 原生 TS）、直连 CDP 单 WebSocket 复用，并保留原 PowerShell 技能脚本兼容。
-> **维护 / 二次开发先看 [MAINTAINING.md](MAINTAINING.md)**：源 = 仓库 `skills\`；运行时安装副本（本机 `D:\DND\5E\.agents\skills\fvtt-*`）**只在发布新版本时由 `release.ps1` 自动更新**，skill 使用期间不复制；`build.ps1` 校验/打包；测试入口与已知缺口都在里面。
+> **每次会话启动先问身份**：agent 会先问「这次您是 DM（默认）还是 PL（玩家）？」，未回答按 DM。用户可直接运行 `fvtt mode`（交互菜单）或 `fvtt mode dm` / `fvtt mode pl`；每次启动重新问。
+> **全量统一 CLI（v0.7.0）**：`fvtt`（`mode` / `onboard` / `launch` / `check` / `actor` / `translate` / `dm` / `pl`）、`fvtt-dm`（20 个 DM/副 DM/备团/Plutonium/战斗子命令）、`fvtt-pl`（PL 防超游子命令）。全部零第三方 npm 依赖（Node 24 原生 TS）、直连 CDP，不再在 `skills/` 内保留旧 `.ps1` 脚本。
+> **维护 / 二次开发先看 [MAINTAINING.md](MAINTAINING.md)**：源 = 仓库 `skills\` 与 `cli\`；`build.ps1` 校验/打包；`install.ps1 -LinkCli` 支持开发者直连源码免复制。
 >
-> **新用户先看 [ONBOARDING.md](ONBOARDING.md)**：需要你准备什么（FVTT 网址、一个给 agent 用的 GM 账号……）、怎么一键接入、体检怎么看。或直接在包目录跑 `pwsh -File onboard.ps1`（它也会先问身份）。
-> **你是玩家？** 看 **[PL-MODE.md](PL-MODE.md)**：v0.5.0 提供直连 CDP 的零依赖 Node/TS 薄 CLI `fvtt-pl`（同时保留原 skill PowerShell 脚本兼容）；强制非 GM、严格防超游读遮罩与写白名单、不暴露 `debug-eval`，默认只监听+推荐，确认后委托外部 `arcanedesk-cli` 一键执行。
-> 依赖安装（必需的 **ArcaneDesk CLI** + 上游技能，可选的 **5E 不全书搜索服务** / Python Pillow / Foundry 模块）：见 **[DEPENDENCIES.md](DEPENDENCIES.md)**。
+> **新用户先看 [ONBOARDING.md](ONBOARDING.md)**：直接运行 `fvtt onboard`（或包根 `pwsh -File onboard.ps1`）完成引导与原生 CDP 体检（`fvtt check`）。
+> **你是玩家？** 看 **[PL-MODE.md](PL-MODE.md)**：强制非 GM、严格防超游读遮罩与叙事写白名单、不暴露 `debug-eval`。
+> **依赖边界**：连接/体检/场景/Token/角色 CRUD/建卡/传图/Plutonium/Effect/汉化均已原生 CDP 实现；当前仅战斗执行委托外部 `arcanedesk-cli`（不打包、不需要上游 `arcane-*` Skill）。详见 **[DEPENDENCIES.md](DEPENDENCIES.md)**。
 
 > 本包**不包含**任何特定世界的地址、账号、token id、截图或对局记录。连接参数由使用者自己的 `.fvtt-assistant.json` 提供。
 
-## 包含的技能（14 个）
+## 包含的技能（4 个精简核心 Skill + 按需 `references/`）
 
 | skill | 用途 |
 |---|---|
-| `fvtt-pl-mode` | **PL（玩家）模式**：通过直连 CDP 的 Node 薄 CLI `fvtt-pl`（并保留原 `fvtt-pl-*.ps1` 技能脚本兼容）提供防越权且防超游辅助——只读查卡/仅修改 16 个白名单叙事文本与物品描述、`Hooks.on` 事件驱动监听与右下角提醒、战术推荐、玩家同意后委托外部 `arcanedesk-cli` 一键执行（`execute-turn --no-gm`、`advance:false`）。强制 `mode=pl` 与非 GM 账号，不暴露 `debug-eval` |
-| `fvtt-onboarding` | **新用户入口**：要接入信息 → 装技能/写配置 → 起专用调试 Chrome → 只读体检 → 路由到具体 skill；带 `fvtt-onboard.ps1` / `fvtt-check.ps1` / `fvtt-launch-chrome.ps1` |
-| `fvtt-arcanedesk-local` | **连接约定**：arcanedesk-cli 连接约定、独立调试 Chrome、配置、doctor/wait-ready、bring-front、debug-eval 门禁 |
-| `fvtt-combat-dm` | 战斗流程总纲（读战况 → 思考 → runner 执行 → watcher 唤醒）+ 怪物/NPC 代操 + 全部战斗脚本 |
-| `fvtt-combat-pc` | 代操玩家角色卡（character）的额外规范（资源/准备法术/升环/专注/自指 rider） |
-| `fvtt-deputy-dm` | **副 DM 总纲**：战斗账本、轮外 reaction/legendary/mythic、模板 AoE、状态修正、0HP/死亡豁免、移动、手动模板库 |
-| `fvtt-active-effects` | ActiveEffect / DAE / midi-qol flags / ActiveAuras 工具箱：优劣势、豁免、光环模板与验收 |
-| `fvtt-encounter-design` | dnd5e 2024 遭遇设计与布怪：XP 预算 → 选怪 → Plutonium 导入 → 站位 → GM 日志 → 回读验收 |
-| `fvtt-plutonium-import` | 用 Plutonium 公开 API 程序化导入 5e.tools 内容 + 回读校验 |
-| `fvtt-actor-create` | **新建 Actor + Token 头像**：`actor-create` 空白/合集复制（**空白默认 NPC 模板 `actorType=npc`；只有用户明确要玩家角色/冒险者/为自己车卡才用 `character`**）；没头像时先问用户，拿原图后**面部居中**裁 512×512（头高≈40%；无脸主体用 `--subject` 锚点框，判断不了先问用户/跳过）再用圆环 PNG 蒙版做圆形 token（`fvtt-make-token.py` / `fvtt-build-actor-create.ps1` / `fvtt-actor-set-token.ps1`） |
-| `fvtt-actor-item-crud` | Actor 内嵌 Item 的 CRUD 与 dnd5e/midi-qol activity 参数速查 |
-| `fvtt-dnd5e-data-model` | dnd5e 5.x 数据模型读写陷阱（SetField / ActivityCollection / 克隆 activity / 坐标偏移） |
-| `fvtt-dnd5e-locale` | dnd5e 世界中文化诊断（i18n vs Babele） |
-| `fvtt-actor-translate` | 人物卡 JSON 汉化（不动结构/职业名英文/原卡不覆盖）；可选依赖 5E 不全书语料 |
-
-另外需要**上游**技能（随 arcanedesk-cli 分发，本包不复制）：`arcanedesk-cli`、`arcane-cli-shared`、`arcane-cli-troubleshooting`（以及只在奥法地图 mtcompat 页面用的 `arcane-cli-mtcompat-*`）。缺它们不影响脚本运行，但建议按上游文档安装。
+| `fvtt-onboarding` | **统一入口与接入**：会话首问身份（DM/PL）、`fvtt mode / onboard / launch / check`、独立 Chrome 与配置红线、路由分发（附 `references/arcanedesk-local.md`） |
+| `fvtt-dm` | **DM / 副 DM 模式**：`fvtt-dm` 全流程（备团布场、Plutonium 导怪、遭遇预算、战斗代操、动作经济账本、移动测距、模板 AoE、ActiveEffect 与规则速查；附 `references/` 深度参考） |
+| `fvtt-pl` | **PL（玩家）模式**：`fvtt-pl` 严格防超游与非 GM 隔离的战况读取、`Hooks.on` 事件监听提醒、行动偏好、战术推荐与玩家确认后一键执行（`advance=false`） |
+| `fvtt-actor` | **公用角色卡域（DM & PL 通用）**：`fvtt actor`（按 `mode` 自动执行 DM/PL 权限门禁：查改角色与内嵌 Item、离线裁切 512×512 圆环头像、GM 专属原生 CDP 建卡与传图）+ `fvtt translate`（离线 `fvtt-Actor-*.json` 汉化与 0 违规校验；附 `dnd5e-data-model` / `actor-item-crud` / `midi-qol-activity-parameters` / `glossary.json`） |
 
 ## 环境要求
 
@@ -108,6 +96,16 @@ pwsh -File .\onboard.ps1
 - **PL 模式（v0.4.4 已在真实非 GM 玩家账号完成全链路实测 + 离线回归全绿）**：严格由插件自身实施 `mode=pl` 隔离、强制非 GM、防超游读遮罩（过滤 `hidden=true` 与非 OBSERVER 敌方精确 HP/AC）与写白名单（仅允许叙事/外貌/物品描述文本）。一键执行仅覆盖 `execution=immediate` 动作；模板/AoE、移动、反应需玩家手动。详见 `PL-MODE.md`。
 
 ## 版本
+
+v0.7.0 — 2026-12-20。全量 CLI 化收束 + 原生 CDP 扩张 + 14 Skill 瘦身为 4 个核心 Skill（正文降重 91%）：
+- **剩余能力全量 CLI 化（全部原生 CDP / 纯离线，不新增任何 `arcanedesk-cli` 依赖）**：
+  - 入口与连接：`fvtt onboard`、`fvtt launch`、`fvtt check`（原生 CDP 体检，替代 `tabs/doctor/world-info`）；包根 `onboard.ps1` / `check.ps1` 改薄转发。
+  - 公用角色卡域（DM & PL 共用 + 统一 `mode` 策略门禁）：`fvtt actor <list|show|set|item|make-token|create|set-token|translate>`——PL 自动收紧至 `isOwner` + 叙事白名单并硬拒 GM 写操作；DM 支持原生 CDP `Actor.create` / `FilePicker.upload`（带 `requestId` 幂等防重）与完整内嵌 Item CRUD（自动备份与回读校验）。
+  - 离线人物卡汉化：`fvtt translate <extract|apply|compare|lookup|passage|glossary>`（零外部依赖，共享 `cli/src/core/corpus.ts`，保留 `class/subclass/race/background` 红线硬锁）。
+  - 备团与效果补齐：`fvtt-dm plutonium <candidates|statblock|import>`、`fvtt-dm scene grid-preview`、`fvtt-dm rules` 增强（`--content <index>` 与 `--local` 离线检索）、`fvtt-dm effect templates` 与 `--template <name>` 内置模板。
+  - 战斗解耦准备：新增 `cli/src/core/combat-engine.ts` 抽象接口，把对外部 `arcanedesk-cli` 的调用收缩到单一战斗执行边界，为下一阶段原生战斗引擎铺路。
+- **Skill 体系瘦身与清理**：原 14 个 `fvtt-*`（106,813 字符正文 + 53 个旧脚本）收束为 4 个精简核心 Skill（`fvtt-onboarding`、`fvtt-dm`、`fvtt-pl`、`fvtt-actor`，合计仅 9,556 字符、0 旧脚本），全部深度文档下沉至按需读取的 `references/`；`install.ps1` 新增 `-LinkCli`（开发态直指源码）与 `-CleanObsolete`。
+- **离线回归**：`pl-cli.test.ts`（53 passed）+ `dm-cli.test.ts`（34 passed）+ 新增 `extended-cli.test.ts`（16 passed）+ `session.test.cjs` + 仓库语法与零遗留脚本守卫全绿。
 
 v0.6.1 — 2026-12-20。DM 薄 CLI 补齐战前 / 备团与快速布场层（新增 5 个子命令，总计 19 个子命令）+ `fvtt-encounter-design` 快速布场两档规范重构（均在真实 Foundry `13.351` / `dnd5e 5.3.3` + 干净子代理全链路实测通过）：
 - **战前 / 快速布场 5 个新子命令（零临时 `.js`、单 CDP WS 直连）**：

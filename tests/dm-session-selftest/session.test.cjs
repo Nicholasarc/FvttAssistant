@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const dir = path.join(__dirname, "../../skills/fvtt-combat-dm/scripts");
+const dir = path.join(__dirname, "../../cli/src/dm/browser");
 const read = n => fs.readFileSync(path.join(dir, n), "utf8");
 const session = new Function(read("session.js") + ";return session")();
 
@@ -96,11 +96,11 @@ async function test() {
   await assert.rejects(call("Reset", { ...start, ids: ["t0"] }), /RESET_REQUIRES/);
   await assert.rejects(call("Start", start), /CHECK_EXISTING/);
 
-  // 3. fvtt-battle-state.ps1 measurePath call count (22 vs 253)
-  const code = read("fvtt-battle-state.ps1").split("$js = @'")[1].split("'@")[0];
+  // 3. cli/src/dm/browser/state.js measurePath call count (22 vs 253)
+  const stateFn = new Function("arg", read("state.js"));
   for (const [full, n] of [[false, 22], [true, 253]]) {
     reads = 0;
-    const d = new Function(code.replace("__ALL__", String(full)))();
+    const d = stateFn({ allDistances: full });
     assert.equal(reads, n);
     assert.equal(d.dist.length, n);
     console.log("23 tokens, all=" + full + ", measurePath calls=" + reads);
@@ -186,7 +186,7 @@ async function test() {
   console.log("PASS: lifecycle, linked PC start/watch, distance counts, safeguards, audit, observer and drain");
 
   // 8. PL watch.js event-driven Hooks.on('updateCombat') + on-deck toast + cleanup
-  const watchSrc = fs.readFileSync(path.join(__dirname, "../../skills/fvtt-pl-mode/scripts/js/watch.js"), "utf8");
+  const watchSrc = fs.readFileSync(path.join(__dirname, "../../cli/src/pl/browser/watch.js"), "utf8");
   const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
   const runWatch = new AsyncFunction("arg", watchSrc);
   const plHooks = new Map();

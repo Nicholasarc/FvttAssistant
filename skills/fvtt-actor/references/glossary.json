@@ -1,0 +1,82 @@
+{
+  "source": "5E 不全书 v20260913（玩家手册2024 + 术语汇编）",
+  "note": "所有译名取自本地语料，禁止改写。未收录的术语按同族词类比，且必须在 todo 里标注来源。",
+  "damageTypes": {
+    "Acid": "强酸",
+    "Bludgeoning": "钝击",
+    "Cold": "寒冷",
+    "Fire": "火焰",
+    "Force": "力场",
+    "Lightning": "闪电",
+    "Necrotic": "暗蚀",
+    "Piercing": "穿刺",
+    "Poison": "毒素",
+    "Psychic": "心灵",
+    "Radiant": "光耀",
+    "Slashing": "挥砍",
+    "Thunder": "雷鸣"
+  },
+  "schools": {
+    "Abjuration": "防护",
+    "Conjuration": "咒法",
+    "Divination": "预言",
+    "Enchantment": "惑控",
+    "Evocation": "塑能",
+    "Illusion": "幻术",
+    "Necromancy": "死灵",
+    "Transmutation": "变化"
+  },
+  "conditions": {
+    "Blinded": "目盲",
+    "Charmed": "魅惑",
+    "Deafened": "耳聋",
+    "Exhaustion": "力竭",
+    "Frightened": "恐慌",
+    "Grappled": "受擒",
+    "Incapacitated": "失能",
+    "Invisible": "隐形",
+    "Paralyzed": "麻痹",
+    "Petrified": "石化",
+    "Poisoned": "中毒",
+    "Prone": "倒地",
+    "Restrained": "束缚",
+    "Stunned": "震慑",
+    "Unconscious": "昏迷"
+  },
+  "abilities": {
+    "Strength": "力量",
+    "Dexterity": "敏捷",
+    "Constitution": "体质",
+    "Intelligence": "智力",
+    "Wisdom": "感知",
+    "Charisma": "魅力"
+  },
+  "mechanics": {
+    "Advantage": "优势",
+    "Disadvantage": "劣势",
+    "Saving Throw": "豁免检定",
+    "Ability Check": "属性检定",
+    "Attack Roll": "攻击检定",
+    "Bonus Action": "附赠动作",
+    "Reaction": "反应",
+    "Concentration": "专注",
+    "Ritual": "仪式",
+    "Cantrip": "戏法",
+    "Spell Slot": "法术位",
+    "Proficiency Bonus": "熟练加值",
+    "Temporary Hit Points": "临时生命值",
+    "Armor Class": "护甲等级",
+    "Difficulty Class": "难度等级",
+    "Hit Points": "生命值",
+    "Bloodied": "浴血",
+    "Darkvision": "黑暗视觉"
+  },
+  "rarity": {
+    "Common": "普通",
+    "Uncommon": "非普通",
+    "Rare": "珍稀",
+    "Very Rare": "极珍稀",
+    "Legendary": "传奇",
+    "Artifact": "神器"
+  }
+}

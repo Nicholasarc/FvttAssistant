@@ -14,7 +14,6 @@ const STATE = path.join(ROOT, 'state-cli.json');
 const FAKE_CLI_JS = path.join(ROOT, 'fake-cli.js');
 const CLI_ENTRY = path.join(REPO, 'cli', 'bin', 'fvtt-pl.ts');
 const ROOT_CLI_ENTRY = path.join(REPO, 'cli', 'bin', 'fvtt.ts');
-const SKILL_LAUNCHER = path.join(REPO, 'skills', 'fvtt-pl-mode', 'scripts', 'fvtt-pl.mjs');
 const PL_STATE_ROOT = path.join(WS, '.pl-state');
 const PL_STATE_DIR = path.join(PL_STATE_ROOT, 'pl');
 
@@ -173,8 +172,8 @@ try {
   r = await runCli(['pl', '--version'], { entry: ROOT_CLI_ENTRY });
   check('C0c 统一根入口 fvtt pl 可用', r.code === 0 && r.out.trim() === expectedCliVersion, r.out);
 
-  r = await runCli(['--version'], { entry: SKILL_LAUNCHER });
-  check('C0d skills 兜底启动器 fvtt-pl.mjs 可用', r.code === 0 && r.out.trim() === expectedCliVersion, r.out);
+  r = await runCli(['--version'], { entry: ROOT_CLI_ENTRY });
+  check('C0d 顶层 fvtt --version 与 package.json 一致', r.code === 0 && r.out.trim() === expectedCliVersion, r.out);
 
   // ---- C1-C2: status + 防超游 + actions ----
   resetState();

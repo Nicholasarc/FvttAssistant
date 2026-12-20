@@ -1,6 +1,6 @@
 {
   "name": "fvtt-assistant",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "built": "2026-12-20",
   "entry": "onboard.ps1",
   "cliEntry": "cli/bin/fvtt.ts",
@@ -15,23 +15,9 @@
   },
   "skills": [
     "fvtt-onboarding",
-    "fvtt-arcanedesk-local",
-    "fvtt-pl-mode",
-    "fvtt-actor-create",
-    "fvtt-combat-dm",
-    "fvtt-combat-pc",
-    "fvtt-deputy-dm",
-    "fvtt-active-effects",
-    "fvtt-encounter-design",
-    "fvtt-plutonium-import",
-    "fvtt-actor-item-crud",
-    "fvtt-dnd5e-data-model",
-    "fvtt-dnd5e-locale",
-    "fvtt-actor-translate"
+    "fvtt-dm",
+    "fvtt-pl",
+    "fvtt-actor"
   ],
-  "upstreamDependencies": [
-    "arcanedesk-cli",
-    "arcane-cli-shared",
-    "arcane-cli-troubleshooting"
-  ]
+  "externalCliDependency": "@arcanedesk-cli/cli >= 0.3.1 (combat execution only; not bundled)"
 }
