@@ -97,6 +97,11 @@ pwsh -File .\onboard.ps1
 
 ## 版本
 
+v1.0.2 — 2026-12-20。补齐 AI 副 DM 回合执行原则与规则核对清单（仅文档/Skill 变更，CLI 保持薄封装、不引入状态机）：
+- [skills/fvtt-dm/SKILL.md](skills/fvtt-dm/SKILL.md)：新增「2. 回合执行与决策原则」（逐回合决策与「观察 → 权衡 → 执行 → 核对」循环、`fvtt-dm run` 批处理边界、单回合施法限制与规则速记、专注交由 Midi-QOL、执行后对账与真相源、开战前/轮外/备团边界）。
+- 新增 [skills/fvtt-dm/references/combat-rules-checklist.md](skills/fvtt-dm/references/combat-rules-checklist.md)：收录单回合施法限制（2024/2014）、附赠动作来源与多段攻击记账、反应防重扣、专注与 ActiveEffect、借机与未接管环境项、`next-turn` 防误推、Linked/Unlinked 与 0 HP/收尾边界。
+- 对齐 [skills/fvtt-dm/references/combat-pc.md](skills/fvtt-dm/references/combat-pc.md)：补充单回合施法限制并统一专注交由 Midi-QOL 自动处理。
+
 v1.0.1 — 2026-12-20。朋友一键分发包 + 实战打磨与 Midi-QOL / DAE 自动化收束（离线 125 项全绿）：
 - **朋友小范围测试 / AI Agent 一键分发包**：新增根目录 `package.json`、纯 Node 24 零依赖 JS 发射器 `cli/scripts/emit-dist.mjs`、`AGENT-SETUP.md` 与 `fvtt onboard --agent <auto|agents|claude|codex|cursor|antigravity>`（PL 模式默认端口 `9334`）；`build.ps1` 自动同步产出 `release\fvtt-assistant-<version>.tgz` 与朋友精简包 `fvtt-assistant-friend-v<version>.zip`。
 - **PL / DM 反应与豁免弹窗分工（决策全留给 AI）**：`combat-lib.js` / `execute-action.js` 区分带倒计时的 Midi-QOL 反应/豁免窗与配置窗——PL 模式等待玩家自行点击或倒计时结束，不再 1.5s 误早退；DM 模式快速回传弹窗文本、单选/复选项与按钮，并新增仅 DM 可用的薄原语 `fvtt-dm dialog list|click` 供授权代操时由 AI 自主决策点击。

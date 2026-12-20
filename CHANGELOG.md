@@ -7,7 +7,7 @@
 ## [Unreleased]
 
 ### 当前进度
-- v1.0.1 已发布；待在独立非 GM 玩家窗口（9334）完成 PL 模式真机实测。
+- v1.0.2 已发布（补齐 AI 副 DM 回合执行原则与规则核对清单，仅 Skill 文档变更）；待在独立非 GM 玩家窗口（9334）完成 PL 模式真机实测。
 
 ### 已知问题 / 待改进
 1. **PL 原生战斗引擎待非 GM 玩家端真机补测**：PL 侧 `combat-lib.js` / `turn-context.js` / `battle-context.js` / `execute-action.js` 与 DM 侧共享同一套核心执行器，且已通过 71 项离线原生 CDP 回归（`pl-cli.test.ts` 53 + `native-combat.test.ts` 18）；尚未在独立非 GM 玩家窗口（9334）跑一次真机 PL 攻击/升环/倒计时反应复核。
@@ -18,6 +18,15 @@
 
 ### 下一步待办
 - [ ] 在独立 PL 非 GM Chrome（9334）跑一次 `fvtt-pl status --actions` / `recommend` / `execute --confirm` 真机复核。
+
+---
+
+## [v1.0.2] - 2026-12-20
+
+### 核心变更（补齐 AI 副 DM 回合执行原则与规则核对清单；零 CLI 改动、不引入规则状态机）
+- [skills/fvtt-dm/SKILL.md](skills/fvtt-dm/SKILL.md)：新增「2. 回合执行与决策原则」——逐回合决策、默认「观察 → 权衡 → 执行 → 核对」循环、`fvtt-dm run` 批处理边界（同单位/同回合/无分支）、动作前规则速记（含单回合施法限制 2024/2014、严禁同回合双环位施法、专注交由 Midi-QOL）、执行后对账与真相源、开战前 `session audit` / 轮外 `watch` / 快速布场边界。
+- 新增 [skills/fvtt-dm/references/combat-rules-checklist.md](skills/fvtt-dm/references/combat-rules-checklist.md)：收录 CLI 未硬拦与易错边界（动作经济与单回合施法限制、附赠动作来源与多段攻击记账、反应防重扣、专注与状态/ActiveEffect 区别、借机与未接管环境项、`next-turn --expect-token/--expect-round` 防误推、Linked/Unlinked 边界、0 HP 与收尾边界、执行后异常与 `indeterminate` 禁重放）。
+- [skills/fvtt-dm/references/combat-pc.md](skills/fvtt-dm/references/combat-pc.md)：补充单回合施法限制并统一专注交由 Midi-QOL 自动处理。
 
 ---
 

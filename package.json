@@ -1,6 +1,6 @@
 {
   "name": "fvtt-assistant",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "FVTT Assistant — zero-dependency native CDP CLI & Agent Skills for Foundry VTT 13 / dnd5e 5.x / Midi-QOL 13 (DM & PL modes)",
   "type": "module",
   "engines": {

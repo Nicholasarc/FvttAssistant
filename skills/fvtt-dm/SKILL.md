@@ -20,7 +20,20 @@ description: FVTT Assistant DM/副 DM 模式：通过 fvtt-dm CLI 完成备团�
 4. **优劣势优先用 ActiveEffect / DAE**：能用 ActiveEffect / DAE 表达的增益/减益/光环（如 1Attack 优势/劣势、光环），优先用 `fvtt-dm effect create --template ...` 交由 Midi-QOL 自动结算与抵销，不手改掷骰。
 5. **上下文控制与紧凑侦查**：战中回读优先用 `fvtt-dm state --brief`（单 WS 返回当前行动者资源/uses/经济、存活单位 HP/状态/Effect/距离与最近掷骰）；单回合内无分支的连续动作合并到一次 `fvtt-dm run`；备团筛查用 `--min-cr`/`--max-cr`/`--ascii`，严禁把整本怪物/整页规则原文灌进对话。
 
-## 2. 核心命令速查（`fvtt-dm <subcommand> --help`）
+## 2. 回合执行与决策原则
+
+1. **逐回合决策**：一次只规划当前行动者的单个回合，不预先编排跨单位或跨轮次战术。每次行动前及 `watch` 唤醒后，先执行 `fvtt-dm state --brief`，基于当前 HP、位置、专注、状态与上一动结果做判断。
+2. **思考循环（默认执行）**：每回合按「观察 → 权衡 → 执行 → 核对」推进。动手前用 3–5 句说明：关键局势变化、2–3 个可行选项及代价（借机、远程近战劣势、站位、资源）、选定动作及目的。禁止跳过判断直接发指令，或只输出骰值不说明依据。
+3. **批处理边界**：`fvtt-dm run` 仅合并**同一单位、同一回合、无分支依赖**的连续动作（如移动 + 额外攻击）。跨单位、或下一步取决于本步骰点结果（击杀换目标、是否补附赠）时必须拆开。多段攻击仅第一段标注 `cost`。
+4. **动作前规则速记**（Midi-QOL / DAE 可自动化的项交由引擎，不重复手写或自算；完整边界见 `references/combat-rules-checklist.md`）：
+   - 动作/附赠/反应/移动各不超额；单回合最多 1 个法术位施法（2024 默认；2014 为附赠施法后仅限 1 动作戏法），严禁同回合双环位施法（如曳光弹 + 治愈真言）。
+   - 专注维持与受伤豁免交由 Midi-QOL；仅在主动施放新专注法术前确认是否覆盖 `conc=`。
+   - 未准备法术、`[无可用环位]`、`[次数已空]`、自指（`mode=self`）特性不得误作对敌攻击；`placed-template` 走 `fvtt-dm template`；离开触及前留意 `OA-CANDIDATE`。
+   - 仅补查世界配置中 Midi-QOL 未接管的项（掩体/视线/困难地形）；不确定时查 Item/Activity 描述或 `fvtt-dm rules`。
+5. **执行后核对与真相源**：每次执行后核对 `d20/hit/crit/dmg/diff`、资源扣除与 `WARN`（如 `CRIT_DAMAGE_FLAG_FALSE`）。倒地/失效以 `hp <= 0` 为准（`defeated` 可能滞后）。账本仅为补充层，以 Foundry 实时回读与 `game.messages` 为准，按需执行 `ledger reconcile`。遇规则冲突、世界配置疑漏或需主观裁定的边界情况，暂停并列出矛盾点交用户裁定，不自行设定房规。
+6. **开战前、轮外与备团边界**：新开战前先 `session audit`（发现旧遭遇或卡片异常只报告，禁自动批量删改）。非己方回合挂 `fvtt-dm watch`，唤醒后先重读 `state --brief` 再决定反应/传奇/巢穴动作；授权代操的反应弹窗用 `dialog click` 交回 Midi-QOL，禁重放原动作。非战斗布场默认走快速路径，未经要求不写 GM 日志/本地文档/标注图，不开战、不掷先攻。
+
+## 3. 核心命令速查（`fvtt-dm <subcommand> --help`）
 
 ### 备团 / 场景 / 布场（非战斗态可用）
 - `scene`：`show [--ascii]` / `list` / `capture --out <png>` / `grid-preview <src> <out>`
@@ -48,8 +61,9 @@ description: FVTT Assistant DM/副 DM 模式：通过 fvtt-dm CLI 完成备团�
 - `effect`：`templates` / `list` / `show` / `create [--template <name> | --file <json>] [--dry-run]` / `delete`（含 DAE 键校验）
 - `rules`：5E 不全书速查（HTTP 服务 / `--content <index>` / `--local` 离线 `data.js`）
 
-## 3. 按需阅读的参考文档（`references/`）
+## 4. 按需阅读的参考文档（`references/`）
 
+- 战斗规则与裁定边界核对清单（单回合施法/反应/专注/OA/Linked 卡/收尾）：`references/combat-rules-checklist.md`
 - 代操玩家模板（character）的额外规范（准备法术、升环、专注、0 HP 暂停）：`references/combat-pc.md`
 - ActiveEffect / DAE / midi-qol flags / ActiveAuras 机制细则：`references/effect-systems.md`
 - 2024 DMG 遭遇 XP 预算表与难度口径：`references/2024-dmg-encounter-budget.md`
