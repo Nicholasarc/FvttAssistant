@@ -46,10 +46,12 @@ if (-not $SkipCli -and (Test-Path -LiteralPath $cliSrc)) {
     if (Test-Path -LiteralPath $npmBin) {
       try {
         $fvttEntry = Join-Path $cliDst 'bin\fvtt.ts'
+        $fvttDmEntry = Join-Path $cliDst 'bin\fvtt-dm.ts'
         $fvttPlEntry = Join-Path $cliDst 'bin\fvtt-pl.ts'
         Set-Content -LiteralPath (Join-Path $npmBin 'fvtt.cmd') -Value "@echo off`r`nnode `"$fvttEntry`" %*`r`n" -Encoding ascii
+        Set-Content -LiteralPath (Join-Path $npmBin 'fvtt-dm.cmd') -Value "@echo off`r`nnode `"$fvttDmEntry`" %*`r`n" -Encoding ascii
         Set-Content -LiteralPath (Join-Path $npmBin 'fvtt-pl.cmd') -Value "@echo off`r`nnode `"$fvttPlEntry`" %*`r`n" -Encoding ascii
-        Write-Host ("installed global shims -> {0}\fvtt.cmd, fvtt-pl.cmd" -f $npmBin)
+        Write-Host ("installed global shims -> {0}\fvtt.cmd, fvtt-dm.cmd, fvtt-pl.cmd" -f $npmBin)
       } catch {
         Write-Host ("[WARN] 无法写入全局 PATH 垫片 ({0})；可改用 node `"{1}\fvtt-pl-mode\scripts\fvtt-pl.mjs`" 调用。" -f $_.Exception.Message, $SkillsDir)
       }

@@ -60,6 +60,9 @@ $cliSrc = Join-Path $pkg 'cli'
 if (-not (Test-Path -LiteralPath (Join-Path $cliSrc 'bin\fvtt-pl.ts'))) {
   throw ("缺少统一 CLI 入口: {0}" -f (Join-Path $cliSrc 'bin\fvtt-pl.ts'))
 }
+if (-not (Test-Path -LiteralPath (Join-Path $cliSrc 'bin\fvtt-dm.ts'))) {
+  throw ("缺少统一 DM CLI 入口: {0}" -f (Join-Path $cliSrc 'bin\fvtt-dm.ts'))
+}
 if (-not (Test-Path -LiteralPath (Join-Path $cliSrc 'bin\fvtt.ts'))) {
   throw ("缺少统一 CLI 根入口: {0}" -f (Join-Path $cliSrc 'bin\fvtt.ts'))
 }
@@ -119,7 +122,7 @@ $stage = Join-Path ([System.IO.Path]::GetTempPath()) ('fvtt-assistant-build-' + 
 $stagePkg = Join-Path $stage 'fvtt-assistant'
 try {
   New-Item -ItemType Directory -Force -Path $stagePkg | Out-Null
-  $rootFiles = @('README.md', 'ONBOARDING.md', 'PL-MODE.md', 'MAINTAINING.md', 'DEPENDENCIES.md', 'manifest.json', 'config.example.json', 'install.ps1', 'onboard.ps1', 'check.ps1', 'build.ps1')
+  $rootFiles = @('README.md', 'ONBOARDING.md', 'PL-MODE.md', 'MAINTAINING.md', 'CHANGELOG.md', 'DEPENDENCIES.md', 'manifest.json', 'config.example.json', 'install.ps1', 'onboard.ps1', 'check.ps1', 'build.ps1')
   foreach ($f in $rootFiles) {
     $src = Join-Path $pkg $f
     if (-not (Test-Path -LiteralPath $src)) { throw ("缺少包根文件: {0}" -f $f) }
@@ -136,8 +139,9 @@ try {
   try {
     $hasPl = @($z.Entries | Where-Object { $_.FullName -eq 'fvtt-assistant/skills/fvtt-pl-mode/SKILL.md' }).Count -gt 0
     $hasCli = @($z.Entries | Where-Object { $_.FullName -eq 'fvtt-assistant/cli/bin/fvtt-pl.ts' }).Count -gt 0
+    $hasDmCli = @($z.Entries | Where-Object { $_.FullName -eq 'fvtt-assistant/cli/bin/fvtt-dm.ts' }).Count -gt 0
     $bad = @($z.Entries | Where-Object { $_.FullName -match '/\.git/|/tests/|/release/|/node_modules/' }).Count
-    Write-Output ("ZIP {0} entries={1} bytes={2} hasPlSkill={3} hasCli={4} unwanted={5}" -f $zipPath, $z.Entries.Count, (Get-Item -LiteralPath $zipPath).Length, $hasPl, $hasCli, $bad)
+    Write-Output ("ZIP {0} entries={1} bytes={2} hasPlSkill={3} hasCli={4} hasDmCli={5} unwanted={6}" -f $zipPath, $z.Entries.Count, (Get-Item -LiteralPath $zipPath).Length, $hasPl, $hasCli, $hasDmCli, $bad)
   } finally { $z.Dispose() }
 } finally {
   Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue

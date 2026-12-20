@@ -67,12 +67,13 @@ function matchesOrigin(targetUrl: string, wantOrigin: string): boolean {
 export async function discoverPageTarget(cfg: FvttConfig, timeoutMs = 5000): Promise<CdpTargetInfo> {
   const endpoint = `http://${cfg.cdpHost}:${cfg.cdpPort}/json/list`;
   let res: Response;
+  const roleHint = cfg.mode === 'pl' ? '专用 PL 调试 Chrome' : '专用调试 Chrome';
   try {
     res = await fetch(endpoint, { signal: AbortSignal.timeout(timeoutMs) });
   } catch (err) {
     throw new CliError(
       'CDP_UNREACHABLE',
-      `无法连接浏览器调试端口 ${endpoint}（${err instanceof Error ? err.message : String(err)}）；请确认专用 PL 调试 Chrome 已启动并登录。`
+      `无法连接浏览器调试端口 ${endpoint}（${err instanceof Error ? err.message : String(err)}）；请确认${roleHint}已启动并登录。`
     );
   }
   if (!res.ok) {
@@ -127,9 +128,10 @@ export async function discoverPageTarget(cfg: FvttConfig, timeoutMs = 5000): Pro
     return got !== null && got.pathname.endsWith('/join');
   });
   if (loginTab) {
+    const acctHint = cfg.mode === 'pl' ? '玩家账号' : 'GM 账号';
     throw new CliError(
       'FOUNDRY_LOGIN_REQUIRED',
-      `浏览器当前停在 Foundry 登录页 (${loginTab.url})，请先用玩家账号登录进入游戏画面。`
+      `浏览器当前停在 Foundry 登录页 (${loginTab.url})，请先用${acctHint}登录进入游戏画面。`
     );
   }
 
@@ -292,6 +294,10 @@ export class CdpSession {
     });
   }
 
+  async bringToFront(timeoutMs = 5000): Promise<void> {
+    await this.send('Page.bringToFront', {}, timeoutMs);
+  }
+
   /**
    * 仅供内部审计过的固定浏览器脚本调用；不对外暴露自由 debug-eval。
    */
@@ -319,7 +325,7 @@ export class CdpSession {
       if (match) {
         throw new CliError(match[1]!, (match[2] ?? '').trim());
       }
-      throw new CliError('PL_EVAL_ERROR', msg);
+      throw new CliError(this.cfg.mode === 'pl' ? 'PL_EVAL_ERROR' : 'DM_EVAL_ERROR', msg);
     }
 
     return (resp?.result?.value ?? null) as T;

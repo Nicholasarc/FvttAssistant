@@ -6,14 +6,14 @@ import path from 'node:path';
 import type { FvttConfig } from './config.ts';
 import { CliError } from './errors.ts';
 
-function extractJsonObject(raw: string): Record<string, unknown> {
+function extractJsonObject(raw: string, errPrefix = 'PL_CLI'): Record<string, unknown> {
   if (!raw || !raw.trim()) {
-    throw new CliError('PL_CLI_EMPTY', '外部 arcanedesk-cli 无输出');
+    throw new CliError(`${errPrefix}_EMPTY`, '外部 arcanedesk-cli 无输出');
   }
   const i = raw.indexOf('{');
   const j = raw.lastIndexOf('}');
   if (i < 0 || j < i) {
-    throw new CliError('PL_CLI_NON_JSON', raw.slice(0, 300));
+    throw new CliError(`${errPrefix}_NON_JSON`, raw.slice(0, 300));
   }
   try {
     const parsed: unknown = JSON.parse(raw.slice(i, j + 1));
@@ -23,21 +23,21 @@ function extractJsonObject(raw: string): Record<string, unknown> {
     return parsed as Record<string, unknown>;
   } catch (err) {
     throw new CliError(
-      'PL_CLI_BAD_JSON',
+      `${errPrefix}_BAD_JSON`,
       `${err instanceof Error ? err.message : String(err)}: ${raw.slice(0, 200)}`
     );
   }
 }
 
-function unwrapEnvelope(parsed: Record<string, unknown>): Record<string, unknown> {
+function unwrapEnvelope(parsed: Record<string, unknown>, errPrefix = 'PL_CLI'): Record<string, unknown> {
   if ('ok' in parsed) {
     if (parsed.ok !== true) {
       const errObj = (parsed.error && typeof parsed.error === 'object' ? parsed.error : {}) as Record<string, unknown>;
-      const code = typeof errObj.code === 'string' ? errObj.code : 'PL_CLI_ERROR';
+      const code = typeof errObj.code === 'string' ? errObj.code : `${errPrefix}_ERROR`;
       const msg = typeof errObj.message === 'string' ? errObj.message : '';
       const details = errObj.details as { exceptionDetails?: { text?: string } } | undefined;
       const detail = details?.exceptionDetails?.text ? ` (${details.exceptionDetails.text})` : '';
-      throw new CliError('PL_CLI_ERROR', `${code}: ${msg}${detail}`);
+      throw new CliError(`${errPrefix}_ERROR`, `${code}: ${msg}${detail}`);
     }
     if ('data' in parsed && parsed.data && typeof parsed.data === 'object') {
       return parsed.data as Record<string, unknown>;
@@ -54,8 +54,10 @@ function quoteCmdArg(arg: string): string {
 async function runExternalCli(
   cfg: FvttConfig,
   subArgs: string[],
-  timeoutMs: number
+  timeoutMs: number,
+  options: { allowDebugEval?: boolean; errPrefix?: string } = {}
 ): Promise<string> {
+  const errPrefix = options.errPrefix ?? 'PL_CLI';
   const baseArgs = [
     '--port',
     String(cfg.cdpPort),
@@ -66,9 +68,13 @@ async function runExternalCli(
     ...subArgs
   ];
 
-  // PL 侧严禁解锁 debug-eval，显式剔除 ARCANE_FVTT_DEBUG_EVAL
+  // PL 侧严禁解锁 debug-eval，显式剔除 ARCANE_FVTT_DEBUG_EVAL；DM 侧也默认不解锁（直连 CDP 已取代 debug-eval）
   const childEnv: NodeJS.ProcessEnv = { ...process.env };
-  delete childEnv.ARCANE_FVTT_DEBUG_EVAL;
+  if (options.allowDebugEval && cfg.mode === 'gm') {
+    childEnv.ARCANE_FVTT_DEBUG_EVAL = '1';
+  } else {
+    delete childEnv.ARCANE_FVTT_DEBUG_EVAL;
+  }
   childEnv.ARCANE_FVTT_ORIGIN = cfg.origin;
   if (!childEnv.NO_COLOR) childEnv.NO_COLOR = '1';
 
@@ -111,7 +117,7 @@ async function runExternalCli(
       if (settled) return;
       settled = true;
       try { child.kill('SIGKILL'); } catch { /* ignore */ }
-      reject(new CliError('PL_CLI_TIMEOUT', `外部 arcanedesk-cli 超时 (${timeoutMs}ms)`));
+      reject(new CliError(`${errPrefix}_TIMEOUT`, `外部 arcanedesk-cli 超时 (${timeoutMs}ms)`));
     }, Math.max(5000, timeoutMs + 10000));
 
     child.stdout?.setEncoding('utf8');
@@ -123,7 +129,7 @@ async function runExternalCli(
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      reject(new CliError('PL_CLI_SPAWN_ERROR', `启动 arcanedesk-cli 失败 (${exe}): ${err.message}`));
+      reject(new CliError(`${errPrefix}_SPAWN_ERROR`, `启动 arcanedesk-cli 失败 (${exe}): ${err.message}`));
     });
 
     child.on('close', () => {
@@ -269,4 +275,180 @@ export async function invokePlExecuteTurn(
   } finally {
     try { fs.unlinkSync(tmpFile); } catch { /* ignore */ }
   }
+}
+
+// ============================================================================
+// DM 侧引擎委托接口（强校验 cfg.mode === 'gm'；直连 CDP 已取代 debug-eval）
+// ============================================================================
+
+function assertDmCfg(cfg: FvttConfig): void {
+  if (cfg.mode !== 'gm') {
+    throw new CliError('PL_MODE_BLOCKED', '当前处于 PL 模式，禁止调用 DM 引擎命令！');
+  }
+}
+
+export interface DmTurnContextCombatant {
+  tokenId: string;
+  name?: string;
+  hp?: { value?: number; max?: number; temp?: number };
+  defeated?: boolean;
+  conditions?: string[];
+}
+
+export interface DmTurnContext {
+  battleId?: string | null;
+  ended?: boolean;
+  turn?: {
+    round?: number;
+    index?: number;
+    tokenId?: string;
+    name?: string;
+    actorId?: string;
+  };
+  actor?: {
+    hp?: { value?: number; max?: number; temp?: number };
+    concentration?: unknown;
+    resources?: Record<string, unknown>;
+    conditions?: string[];
+    availableActionIds?: string[];
+  };
+  combatants?: DmTurnContextCombatant[];
+}
+
+export interface DmTokenActionEntry {
+  itemId?: string;
+  itemName?: string;
+  activityId?: string;
+  activityName?: string;
+  activation?: string;
+  inputContract?: {
+    mode?: string;
+    execution?: string;
+    [key: string]: unknown;
+  };
+  [key: string]: unknown;
+}
+
+export interface DmUseActionResult {
+  raw: string;
+  ok: boolean;
+  error?: { code?: string; message?: string };
+  data?: {
+    status?: string;
+    damageRolled?: Array<{ formula?: string; total?: number }>;
+    tokenDiffs?: Array<{
+      name?: string;
+      hpBefore?: number;
+      hpAfter?: number;
+      tempHpBefore?: number;
+      tempHpAfter?: number;
+      statusesAdded?: string[];
+      statusesRemoved?: string[];
+    }>;
+    [key: string]: unknown;
+  };
+}
+
+export interface DmNextTurnResult {
+  combat?: {
+    round?: number;
+    turn?: number;
+    current?: { tokenId?: string; name?: string } | null;
+    next?: { tokenId?: string; name?: string } | null;
+  };
+}
+
+export async function invokeDmTurnContext(cfg: FvttConfig, timeoutMs = 30000): Promise<DmTurnContext> {
+  assertDmCfg(cfg);
+  const raw = await runExternalCli(cfg, ['turn-context', '--timeout', String(timeoutMs)], timeoutMs, {
+    errPrefix: 'DM_CLI'
+  });
+  return unwrapEnvelope(extractJsonObject(raw, 'DM_CLI'), 'DM_CLI') as unknown as DmTurnContext;
+}
+
+export async function invokeDmBattleContext(cfg: FvttConfig, timeoutMs = 30000): Promise<ArcaneBattleContext> {
+  assertDmCfg(cfg);
+  const raw = await runExternalCli(cfg, ['battle-context', '--stdout', '--timeout', String(timeoutMs)], timeoutMs, {
+    errPrefix: 'DM_CLI'
+  });
+  return unwrapEnvelope(extractJsonObject(raw, 'DM_CLI'), 'DM_CLI') as unknown as ArcaneBattleContext;
+}
+
+export async function invokeDmTokenActions(
+  cfg: FvttConfig,
+  tokenId: string,
+  timeoutMs = 30000
+): Promise<DmTokenActionEntry[]> {
+  assertDmCfg(cfg);
+  const raw = await runExternalCli(cfg, ['token-actions', tokenId, '--timeout', String(timeoutMs)], timeoutMs, {
+    errPrefix: 'DM_CLI'
+  });
+  const data = unwrapEnvelope(extractJsonObject(raw, 'DM_CLI'), 'DM_CLI');
+  return Array.isArray(data.actions) ? (data.actions as DmTokenActionEntry[]) : [];
+}
+
+export async function invokeDmUseAction(
+  cfg: FvttConfig,
+  argsObj: Record<string, unknown>,
+  timeoutMs = 120000
+): Promise<DmUseActionResult> {
+  assertDmCfg(cfg);
+  const tmpFile = path.join(os.tmpdir(), `fvtt-dm-use-${crypto.randomBytes(8).toString('hex')}.json`);
+  fs.writeFileSync(tmpFile, JSON.stringify(argsObj), 'utf8');
+  try {
+    const raw = await runExternalCli(
+      cfg,
+      ['use-action', '--json', `@${tmpFile}`, '--timeout', String(timeoutMs)],
+      timeoutMs,
+      { errPrefix: 'DM_CLI' }
+    );
+    const parsed = extractJsonObject(raw, 'DM_CLI');
+    if ('ok' in parsed) {
+      return {
+        raw,
+        ok: parsed.ok === true,
+        error: parsed.error as { code?: string; message?: string } | undefined,
+        data: parsed.data as DmUseActionResult['data']
+      };
+    }
+    return { raw, ok: true, data: parsed as DmUseActionResult['data'] };
+  } finally {
+    try { fs.unlinkSync(tmpFile); } catch { /* ignore */ }
+  }
+}
+
+export async function invokeDmExecuteTurn(
+  cfg: FvttConfig,
+  actions: ArcaneExecuteTurnAction[],
+  advance = false,
+  timeoutMs = 120000
+): Promise<{ raw: string; parsed: ArcaneExecuteTurnResponse }> {
+  assertDmCfg(cfg);
+  const tmpFile = path.join(os.tmpdir(), `fvtt-dm-turn-${crypto.randomBytes(8).toString('hex')}.json`);
+  fs.writeFileSync(tmpFile, JSON.stringify({ actions, advance }), 'utf8');
+  try {
+    const raw = await runExternalCli(
+      cfg,
+      ['execute-turn', '--json', `@${tmpFile}`, '--yes', '--timeout', String(timeoutMs)],
+      timeoutMs,
+      { errPrefix: 'DM_CLI' }
+    );
+    const parsed = unwrapEnvelope(extractJsonObject(raw, 'DM_CLI'), 'DM_CLI') as ArcaneExecuteTurnResponse;
+    return { raw, parsed };
+  } finally {
+    try { fs.unlinkSync(tmpFile); } catch { /* ignore */ }
+  }
+}
+
+export async function invokeDmNextTurn(cfg: FvttConfig, timeoutMs = 30000): Promise<DmNextTurnResult> {
+  assertDmCfg(cfg);
+  const raw = await runExternalCli(cfg, ['next-turn', '--timeout', String(timeoutMs)], timeoutMs, {
+    errPrefix: 'DM_CLI'
+  });
+  return unwrapEnvelope(extractJsonObject(raw, 'DM_CLI'), 'DM_CLI') as unknown as DmNextTurnResult;
+}
+
+export async function invokeDmBringFront(cfg: FvttConfig, timeoutMs = 10000): Promise<void> {
+  assertDmCfg(cfg);
+  await runExternalCli(cfg, ['bring-front'], timeoutMs, { errPrefix: 'DM_CLI' });
 }

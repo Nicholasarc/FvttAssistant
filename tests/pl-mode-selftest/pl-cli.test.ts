@@ -166,11 +166,15 @@ try {
   r = await runCli(['eval', '1+1']);
   check('C0b fvtt-pl 拒绝 eval', r.code !== 0 && /PL_DEBUG_EVAL_FORBIDDEN/.test(r.out), r.out);
 
+  const expectedCliVersion = String(
+    (JSON.parse(fs.readFileSync(path.join(REPO, 'cli', 'package.json'), 'utf8')) as { version?: string }).version ?? ''
+  ).trim();
+
   r = await runCli(['pl', '--version'], { entry: ROOT_CLI_ENTRY });
-  check('C0c 统一根入口 fvtt pl 可用', r.code === 0 && r.out.trim() === '0.5.0', r.out);
+  check('C0c 统一根入口 fvtt pl 可用', r.code === 0 && r.out.trim() === expectedCliVersion, r.out);
 
   r = await runCli(['--version'], { entry: SKILL_LAUNCHER });
-  check('C0d skills 兜底启动器 fvtt-pl.mjs 可用', r.code === 0 && r.out.trim() === '0.5.0', r.out);
+  check('C0d skills 兜底启动器 fvtt-pl.mjs 可用', r.code === 0 && r.out.trim() === expectedCliVersion, r.out);
 
   // ---- C1-C2: status + 防超游 + actions ----
   resetState();

@@ -6,7 +6,7 @@
 
 | 位置 | 角色 | 说明 |
 |---|---|---|
-| `cli\`（v0.5.0） | **统一 Node/TS 薄 CLI 源** | 零第三方依赖（Node 24 原生 TS / `fetch` / `WebSocket`）。`bin\fvtt.ts` / `bin\fvtt-pl.ts`、`src\core\*`（直连 CDP、配置、外部 `arcanedesk-cli` 引擎白名单委托、异步 WPF 提醒卡）、`src\pl\*`（`status`/`actor`/`watch`/`recommend`/`execute`，不暴露 `debug-eval`）。`install.ps1` 同步至 `<SkillsDir>\..\fvtt-cli\` 并可选写入 `%APPDATA%\npm\fvtt*.cmd` 垫片。 |
+| `cli\`（v0.5.0+） | **统一 Node/TS 薄 CLI 源** | 零第三方依赖（Node 24 原生 TS / `fetch` / `WebSocket`）。`bin\fvtt.ts` / `bin\fvtt-dm.ts` / `bin\fvtt-pl.ts`、`src\core\*`（直连 CDP、配置、顶层 `fvtt mode` 交互/参数模式切换、外部 `arcanedesk-cli` 委托、异步 WPF 提醒卡）、`src\dm\*`（14 个 DM/副 DM 子命令，强制 `mode=gm` 与 GM 账号）、`src\pl\*`（`status`/`actor`/`cast-prompt`/`prefs`/`watch`/`recommend`/`execute`，不暴露 `debug-eval`）。`install.ps1` 同步至 `<SkillsDir>\..\fvtt-cli\` 并可选写入 `%APPDATA%\npm\fvtt*.cmd` 垫片。 |
 | `skills\fvtt-*`（14 个） | **技能源（本仓库的 source of truth）** | 改 skill 内容只改这里。每个目录有 `SKILL.md`；`fvtt-pl-mode\scripts\fvtt-pl.mjs` 为免 PATH 兜底启动器，原有 `fvtt-pl-*.ps1` 与 `scripts\js\` 保留兼容。 |
 | `build.ps1` | 构建脚本（仓库模式） | `pwsh -File build.ps1`：校验 `manifest.json` 的 `skills` 与 `skills\fvtt-*` 完全一致、每个 skill 有 `SKILL.md`、`cli\bin\fvtt-pl.ts` 存在；把包根文件 + `skills\` + `cli\` 打进 `release\fvtt-assistant-v<version>.zip`（顶层目录 `fvtt-assistant\`，不含 tests/release/.git/node_modules，绝不打包外部 `arcanedesk-cli` 或 5E 不全书）。`-CheckOnly` 只校验；`-SkipZip` 只校验不打包。 |
 | `release.ps1` | **发布脚本（v0.5.0）** | 一条命令完成发布：校验版本/README/tag → 全套离线回归（`pl-cli.test.ts` + 保留版 PS1 回归 + DM 回归 + 语法检查）→ `build.ps1` → `git add`/commit `Release v<version>`/annotated tag → `git push` main+tag → `install.ps1` 更新 `D:\DND\5E\.agents\skills` 与 `D:\DND\5E\.agents\fvtt-cli` → 校验安装副本哈希。`-DryRun` 看计划；`-SkipTests` / `-NoPush` 用于本地调试；`-InstallSkillsDir` 可换运行环境。**这是更新 DND 目录 skill 与 CLI 的唯一时机。** |
@@ -53,6 +53,7 @@ pwsh -NoProfile -File build.ps1 -CheckOnly   # 只校验，不写；exit 1 = man
 |---|---|---|
 | `node tests\pl-mode-selftest\pl-cli.test.ts` | PL 薄 CLI 端到端离线回归（真实 HTTP+WS Fake CDP 服务器 + `Hooks.on` 异步推送 + mock 外部 `arcanedesk-cli`） | v0.5.0：覆盖防超游、白名单、拒绝 `debug-eval`、WS 断连重连、推荐/执行状态机、脱敏回执 |
 | `pwsh -NoProfile -File tests\pl-mode-selftest\run-tests.ps1` | PL 模式全量离线回归：先跑 `pl-cli.test.ts`，再跑保留版 Skill PS1 回归（含 `deputy-common.ps1` 与 `fvtt-mode.ps1`） | v0.5.0：CLI + 保留版 Skill 双轨全绿 |
+| `node tests\dm-cli-selftest\dm-cli.test.ts` | DM 薄 CLI + 顶层 `fvtt mode` 端到端离线回归（Fake CDP HTTP+WS + mock `arcanedesk-cli` + mock 规则服务） | Unreleased：29 项全绿（覆盖 `mode`、GM 隔离、全部 14 个 `fvtt-dm` 子命令、单 WS 复用、Hooks 唤醒、Guard、`indeterminate` 禁重放），已接入 `release.ps1` |
 | `node tests\dm-session-selftest\session.test.cjs` | DM 会话/观察器/Guard 与 `fvtt-battle-state.ps1` 测距的 Node 离线回归 | v0.4.4：覆盖 23 人 22/253 次测距、链接原卡 Start 与 `-RequireUnlinked`、链接原卡 `updateActor` 采样、飞行/高度/Dash Guard、0HP 玩家死亡豁免暂停、Audit/Watch/Collect/Stop/Finish/Reset |
 | `pwsh -NoProfile -File tests\dm-session-selftest\run-tests.ps1` | 全仓库 `.ps1` AST 语法检查 + PL JS async 语法检查 + `fvtt-session.ps1` / `fvtt-combat-runner.ps1` mock CLI 回归 | v0.4.4：已接入 `release.ps1` 发布门禁 |
 | `pwsh -NoProfile -File build.ps1 -CheckOnly` | manifest / skills 校验 | 应 exit 0 |

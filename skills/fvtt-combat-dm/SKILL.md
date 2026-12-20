@@ -12,11 +12,17 @@ description: 在 Foundry VTT（dnd5e + Midi-QOL）里协助战斗的通用流程
 连接硬规则先读 `fvtt-arcanedesk-local`。
 **副 DM 总纲先读 `fvtt-deputy-dm`**：战斗账本（动作/附赠/反应/移动/传奇点/传奇抗性/巢穴）、轮外 reaction/legendary/mythic 执行（`fvtt-deputy-action.ps1`）、AoE 模板走 `fvtt-deputy-template.ps1`（代码放模板 + midi 工作流自动结算；手动 `fvtt-deputy-aoe.ps1` 兜底）、状态→攻击掷骰模式、0HP/死亡豁免、带预算的移动（`fvtt-deputy-move.ps1`）、`fvtt-deputy-watch.ps1` 监听。本 skill 的流程以它为准。
 
-## 环境
-- 连接参数来自项目根 `.fvtt-assistant.json`（字段见 config.example.json），脚本通过 `deputy-common.ps1` 读取。手动调用 CLI 时：`arcanedesk-cli --port <cdpPort> --profile <profile> --target-url <targetUrl> <cmd>`。
-- 本 skill 的脚本在 `scripts\` 目录（下用 `<s>` 指代）；状态文件在配置的 stateDir（默认 `.fvtt-assistant/state`）：`battle-tags.json` 标签表、`plan-*.json` 计划。
+## 环境与统一 CLI（v0.6.0 优先）
+- **优先使用统一 Node 24/TS 薄 CLI**：`fvtt-dm`（或 `fvtt dm`；免 PATH 兜底：`node <s>\fvtt-dm.mjs`），直连 CDP 单 WebSocket 复用、零临时 `.js` 文件、`Hooks.on` 事件驱动唤醒。原有 `fvtt-*.ps1` 脚本全部保留兼容。
+- 身份切换：`fvtt mode`（交互菜单）或 `fvtt mode dm` / `fvtt mode pl`。`mode=pl` 或非 GM 账号时 `fvtt-dm` 硬拒绝（`PL_MODE_BLOCKED` / `DM_REQUIRES_GM`）。
+- 常用命令对照：
+  - 会话体检/全生命周期：`fvtt-dm session audit|snapshot|options|start|watch|collect|stop|finish|report|reset`（原 `fvtt-session.ps1`）
+  - 战况/动作速查：`fvtt-dm state [--quick|--all-distances|--full|--list-actions]`、`fvtt-dm actions`、`fvtt-dm uses`
+  - 批处理执行器：`fvtt-dm run --file <plan.json> [--dry-run] [--skip-guard] [--ignore-dialogs]`（原 `fvtt-combat-runner.ps1`）
+  - 事件驱动监听：`fvtt-dm watch --battle-id <id> --my-tokens id1,id2 [--standby] [--no-triggers]`（合并升级原 `fvtt-goblin-watch.ps1` / `fvtt-deputy-watch.ps1`）
+- 连接参数来自项目根 `.fvtt-assistant.json`（字段见 config.example.json）。状态文件在配置的 stateDir（默认 `.fvtt-assistant/state`）：`battle-tags.json` 标签表、`plan-*.json` 计划。
 - 沙箱若报 node 命名管道拒绝 → 用更宽权限跑一次，别反复重试。
-- `tabs`/`doctor` 输出很大，开战直接跑 state 脚本；失败再看。
+- `tabs`/`doctor` 输出很大，开战直接跑 `fvtt-dm state` 或 `fvtt-dm session audit`；失败再看。
 
 ## 每次 GO 的流程
 0. **开战前会话体检与生命周期（`fvtt-session.ps1`）**：

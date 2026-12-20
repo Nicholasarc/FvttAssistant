@@ -64,6 +64,7 @@ export function loadConfig(options: {
   configPath?: string;
   requireMode?: FvttMode;
   ensurePlDirs?: boolean;
+  ensureDmDirs?: boolean;
 } = {}): FvttConfig {
   const configPath = findConfigPath(options.configPath);
   let raw: RawFvttConfig = {};
@@ -89,13 +90,13 @@ export function loadConfig(options: {
   if (options.requireMode === 'pl' && mode !== 'pl') {
     throw new CliError(
       'PL_MODE_NOT_ACTIVE',
-      `当前配置不是 PL 模式（mode=${effModeRaw || 'gm'}）；请先运行 fvtt-onboarding\\scripts\\fvtt-mode.ps1 -Mode pl（或设置 FVTT_MODE=pl）。`
+      `当前配置不是 PL 模式（mode=${effModeRaw || 'gm'}）；请先运行 fvtt mode pl（或设置 FVTT_MODE=pl）。`
     );
   }
   if (options.requireMode === 'gm' && mode === 'pl') {
     throw new CliError(
       'PL_MODE_BLOCKED',
-      '当前处于 PL（玩家）模式（mode=pl），严禁调用 GM/副 DM 命令！'
+      '当前处于 PL（玩家）模式（mode=pl），严禁调用 GM/副 DM 命令！请先运行 fvtt mode dm 切回 DM 模式。'
     );
   }
 
@@ -140,6 +141,10 @@ export function loadConfig(options: {
     for (const sub of ['', 'recommendations', 'receipts']) {
       fs.mkdirSync(sub ? path.join(plStateDir, sub) : plStateDir, { recursive: true });
     }
+  }
+  if (options.ensureDmDirs) {
+    fs.mkdirSync(stateDir, { recursive: true });
+    fs.mkdirSync(ledgerDir, { recursive: true });
   }
 
   return {

@@ -24,18 +24,20 @@ description: 在 Foundry VTT（dnd5e + DAE + midi-qol + ActiveAuras）里读写 
 
 ## 2. 用法
 
+优先使用统一 CLI `fvtt-dm effect`（直连 CDP，原 `fvtt-effect.ps1` 保留兼容）：
+
 ```powershell
+# 统一 CLI（优先）
+fvtt-dm effect list --token <tokenId> [--item "Shield"]
+fvtt-dm effect show --token <tokenId> --effect-name "优势：下一次攻击（1Attack）"
+fvtt-dm effect create --token <tokenId> --file "<本skill>\templates\advantage-attack-1attack.json" --dry-run
+fvtt-dm effect create --token <tokenId> --file "<本skill>\templates\advantage-attack-1attack.json"
+fvtt-dm effect delete --token <tokenId> --effect-id <effectId>
+
+# 兼容脚本
 $s = '<本 skill 的 scripts 目录>'
-# 列出 actor 的 effects / 某个 item 自带的 effects
 pwsh -File "$s\fvtt-effect.ps1" -Action list -TokenId <tokenId>
-pwsh -File "$s\fvtt-effect.ps1" -Action list -TokenId <tokenId> -ItemName "Shield"
-# 看一个 effect（-EffectId 或 -EffectName）
-pwsh -File "$s\fvtt-effect.ps1" -Action show -TokenId <tokenId> -EffectName "优势：下一次攻击（1Attack）"
-# 按 JSON 创建（先 -DryRun 看 changes/unknownKeys）
 pwsh -File "$s\fvtt-effect.ps1" -Action create -TokenId <tokenId> -EffectFile "<本skill>\templates\advantage-attack-1attack.json" -DryRun
-pwsh -File "$s\fvtt-effect.ps1" -Action create -TokenId <tokenId> -EffectFile "<本skill>\templates\advantage-attack-1attack.json"
-# 删除
-pwsh -File "$s\fvtt-effect.ps1" -Action delete -TokenId <tokenId> -EffectId <effectId>
 ```
 
 - 默认作用于 **token 的 actor**；unlinked token 改的是该 token 的合成 actor，不动世界 Actor。

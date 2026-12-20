@@ -1,9 +1,10 @@
 {
   "name": "fvtt-assistant",
-  "version": "0.5.0",
-  "built": "2026-12-19",
+  "version": "0.6.0",
+  "built": "2026-12-20",
   "entry": "onboard.ps1",
   "cliEntry": "cli/bin/fvtt.ts",
+  "dmCliEntry": "cli/bin/fvtt-dm.ts",
   "plCliEntry": "cli/bin/fvtt-pl.ts",
   "onboardingDoc": "ONBOARDING.md",
   "baseline": {

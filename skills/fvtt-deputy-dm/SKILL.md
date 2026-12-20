@@ -28,20 +28,22 @@ description: 在 Foundry VTT（dnd5e 5.3.3 + midi-qol 13.0.63）里当战术副 
 8. **数据回填**：DM/玩家的操作都会走 midi，可在 `actor.flags["midi-qol"].actions` 等找到痕迹（action 可回填；若世界 `enforceBonusActions`/`enforceReactions` 未启用，bonus/reaction midi 不记录、仍靠账本）。定期 `fvtt-ledger.ps1 -Action reconcile`；同样要回读 `game.messages`（midi flags）与 actor 实际 HP/资源/状态来对账——账本只是补充层（传奇点/巢穴/抗性/移动/事件），不是唯一真相。
 9. **AoE 模板**：用 `fvtt-deputy-template.ps1` 代码放模板（`-AtTokenId/-ToCol/-ToRow/-X/-Y`），midi 工作流负责放好后的自动结算；界面/视觉放模板、手动 `fvtt-deputy-aoe.ps1` 是兜底。
 
-## 1. 脚本一览（`<s>` = 本 skill 的 scripts 目录）
+## 1. 统一 CLI（优先）与脚本一览（`<s>` = 本 skill 的 scripts 目录）
 
-> 优劣势/光环等 ActiveEffect 的读写与模板见 `fvtt-active-effects` skill：`fvtt-effect.ps1`（list/show/create/delete，校验 DAE `allValidSpecKeys`）+ `templates\`（1Attack 优势、豁免劣势、30ft 光环）。**先写 effect 让 midi 算，别自己掷。**
+> **优先使用零依赖 Node 24/TS 薄 CLI `fvtt-dm`（或 `fvtt dm`）**：直连 CDP 单 WebSocket 复用、`Hooks.on` 事件驱动监听、原生 `Page.bringToFront`、自动同步本地账本镜像；原 `.ps1` 脚本全部保留兼容。
+> 优劣势/光环等 ActiveEffect 的读写与模板见 `fvtt-active-effects` skill：`fvtt-dm effect`（或 `fvtt-effect.ps1`，校验 DAE `allValidSpecKeys`）+ `templates\`。**先写 effect 让 midi 算，别自己掷。**
 
-| 脚本 | 作用 |
-|---|---|
-| `deputy-lib.js` / `deputy-common.ps1` | 页面端公共库（被 debug-eval 内联）+ PS 公共函数 |
-| `fvtt-ledger.ps1` | 账本 init/show/spend/record/override/sync/journal |
-| `fvtt-deputy-action.ps1` | 沿 `use-action` 执行单个动作（**可轮外**：reaction / legendary / mythic / lair），成功后扣账本、记事件；支持 `-RecordOnly` 纯记账 |
-| `fvtt-deputy-aoe.ps1` | 手动 AoE/多目标豁免结算（自动读 save ability/DC/伤害/类型/半伤；逐目标掷豁免、applyDamage、发聊天卡、记账） |
-| `fvtt-deputy-manual.ps1` | 手动模板：damage / heal / temp / set-hp / consume / condition / deathsave / chat |
-| `fvtt-deputy-move.ps1` | 格路径移动：测距×地形倍率、速度预算校验、落位回读、借机攻击候选、Disengage |
-| `fvtt-deputy-watch.ps1` | 后台只读监听：轮到我的 token / 新 midi 消息打到我的 token（反应窗口）/ 战斗结束 |
-| `fvtt-deputy-template.ps1` | placed-template 活动（Fireball 等 AoE）走 midi 工作流：代码放模板 → `processPlacedTemplates` → 等它自己掷豁免/伤害/扣血 → 记账；`-AtTokenId/-ToCol/-ToRow/-X/-Y/-Direction/-Cost/-DryRun` |
+| `fvtt-dm` 子命令（优先） | 兼容脚本 | 作用 |
+|---|---|---|
+| `fvtt-dm ledger <show\|init\|spend\|record\|override\|sync\|journal\|reconcile>` | `fvtt-ledger.ps1` | 战斗账本（Combat flag + 本地镜像 + GM Journal） |
+| `fvtt-dm action --token ... [--cost ...]` | `fvtt-deputy-action.ps1` | 沿 `use-action` 执行单个动作（**可轮外**：reaction / legendary / mythic / lair），成功后扣账、自动 `syncDefeated`；`--record-only` 纯记账 |
+| `fvtt-dm template --token ... --item ...` | `fvtt-deputy-template.ps1` | placed-template 活动（Fireball 等 AoE）走 midi 工作流：CDP `bringToFront` + 代码放模板 → `processPlacedTemplates` → 自动结算 → 记账 |
+| `fvtt-dm aoe --source ... --item ... --targets ...` | `fvtt-deputy-aoe.ps1` | 手动 AoE/多目标豁免兜底结算（掷豁免、applyDamage、发聊天卡、记账） |
+| `fvtt-dm manual <damage\|heal\|temp\|set-hp\|consume\|condition\|deathsave\|chat>` | `fvtt-deputy-manual.ps1` | 手动结算模板 |
+| `fvtt-dm move --token ... (--to-col --to-row \| --path-file)` | `fvtt-deputy-move.ps1` | 格路径移动：测距×地形倍率、速度预算校验、落位回读、借机攻击候选、`--disengage` / `--force` |
+| `fvtt-dm watch --my-tokens ... [--standby]` | `fvtt-deputy-watch.ps1` | `Hooks.on` 事件驱动监听：轮到我方 token / midi 攻击命中我方（反应窗口）/ 新战斗待机 / 断连自动重连 |
+| `fvtt-dm rules <keyword>` | `fvtt-rules-lookup.ps1` | 本地 5E 不全书规则速查 |
+| （内置于 `cli/src/dm/browser/`） | `deputy-lib.js` / `deputy-common.ps1` | 页面端公共库 + PS 公共函数 |
 
 配套改动（`fvtt-combat-dm/scripts`）：`fvtt-combat-runner.ps1` 现在在每次成功动作后读 `op.cost` 记动作经济、move 自动记移动距离、`bonus:"disengage"` 自动扣附赠（并把 flag 作用域改成 `world`）；`fvtt-battle-state.ps1` 只列当前战斗的 combatant token。
 

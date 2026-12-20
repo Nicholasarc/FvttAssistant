@@ -3,7 +3,8 @@
 一套面向 Foundry VTT（dnd5e）的 agent 技能集合：新用户接入、连接、代操战斗、副 DM 账本与工具、遭遇设计、角色卡维护/翻译、数据模型与本地化排障，以及面向**玩家**的 **PL 模式**（改自己的卡、监听自己的回合、战术推荐、确认后一键执行）。
 全部基于 **Foundry 13.x + dnd5e 5.x + midi-qol 13.x** 实测整理（基线：Foundry 13.351 / dnd5e 5.3.3 / midi-qol 13.0.63 / arcanedesk-cli 0.3.1，2026-12-19）；PL 模式在 v0.4.4 完成真实非 GM 玩家账号全链路实测与防越权/防超游加固（详见 [PL-MODE.md](PL-MODE.md)）。
 
-> **每次会话启动先问身份**：agent 会先问「这次您是 DM（默认）还是 PL（玩家）？」，未回答按 DM。答 PL 用 `skills\fvtt-onboarding\scripts\fvtt-mode.ps1 -Mode pl` 记录（DM 用 `-Mode dm`）；每次启动重新问。
+> **每次会话启动先问身份**：agent 会先问「这次您是 DM（默认）还是 PL（玩家）？」，未回答按 DM。用户可直接运行顶层命令 `fvtt mode`（交互菜单选择进入 DM/PL），或 `fvtt mode dm` / `fvtt mode pl`（兼容脚本：`skills\fvtt-onboarding\scripts\fvtt-mode.ps1 -Mode dm|pl`）；每次启动重新问。
+> **统一薄 CLI**：`fvtt`（顶层入口，`mode` / `dm` / `pl`）、`fvtt-dm`（DM/副 DM 14 个战斗与账本子命令）、`fvtt-pl`（PL 玩家防超游子命令）；全部零第三方依赖（Node 24 原生 TS）、直连 CDP 单 WebSocket 复用，并保留原 PowerShell 技能脚本兼容。
 > **维护 / 二次开发先看 [MAINTAINING.md](MAINTAINING.md)**：源 = 仓库 `skills\`；运行时安装副本（本机 `D:\DND\5E\.agents\skills\fvtt-*`）**只在发布新版本时由 `release.ps1` 自动更新**，skill 使用期间不复制；`build.ps1` 校验/打包；测试入口与已知缺口都在里面。
 >
 > **新用户先看 [ONBOARDING.md](ONBOARDING.md)**：需要你准备什么（FVTT 网址、一个给 agent 用的 GM 账号……）、怎么一键接入、体检怎么看。或直接在包目录跑 `pwsh -File onboard.ps1`（它也会先问身份）。
@@ -107,6 +108,15 @@ pwsh -File .\onboard.ps1
 - **PL 模式（v0.4.4 已在真实非 GM 玩家账号完成全链路实测 + 离线回归全绿）**：严格由插件自身实施 `mode=pl` 隔离、强制非 GM、防超游读遮罩（过滤 `hidden=true` 与非 OBSERVER 敌方精确 HP/AC）与写白名单（仅允许叙事/外貌/物品描述文本）。一键执行仅覆盖 `execution=immediate` 动作；模板/AoE、移动、反应需玩家手动。详见 `PL-MODE.md`。
 
 ## 版本
+
+v0.6.0 — 2026-12-20。DM 侧统一薄 CLI（`fvtt-dm`）全面收敛 + 顶层模式选择命令（`fvtt mode`）+ PL 模式常态待机与施法红线增强（均在真实 Foundry `13.351` / `dnd5e 5.3.3` / `Midi-QOL 13.0.63` / `DAE 13.0.28` 上全链路实测通过）：
+- **顶层身份与模式选择命令（`fvtt mode`）**：支持交互终端菜单选择进入 DM（默认）或 PL 模式，也支持 `fvtt mode dm|pl|show`、`--interactive`、`--config`、`--json`，非交互终端安全输出当前模式不挂起。
+- **DM 侧统一 Node 24/TS 薄 CLI（`fvtt dm` / `fvtt-dm`，14 个子命令）**：零第三方运行时依赖、直连 CDP 单 WebSocket 复用、强制 `mode=gm` 与 GM 账号（`PL_MODE_BLOCKED` / `DM_REQUIRES_GM`），保留全部原有 `.ps1` 脚本兼容并新增免 PATH 兜底启动器 `skills/fvtt-combat-dm/scripts/fvtt-dm.mjs` 与全局 `fvtt-dm.cmd` 垫片：
+  - 只读 / 会话 / 事件驱动监听：`state`（`--quick` 229ms，默认仅当前行动者到存活目标测距）、`actions`、`uses`、`session <audit|snapshot|options|start|watch|collect|stop|finish|report|reset>`（支持链接原卡 PC 与 NPC 混编开战、`--require-unlinked`、`events.jsonl` 幂等采集与 `summary.json` 战报）、`watch`（升级为单 WS `Hooks.on('updateCombat'/'deleteCombat'/'createCombat'/'createChatMessage'/'updateChatMessage')`，实测攻击落锤即刻唤醒 `WATCH_TRIGGER` 反应窗口，支持 `--standby`、倒序保护与断连重连）。
+  - 核心写操作与账本：`ledger <show|init|spend|record|override|sync|journal|reconcile>`、`move`（路径测距/地形倍率/预算/`OA-CANDIDATE`/`--disengage`/`--force`）、`action`（轮外 `reaction`/`legendary`/`mythic`/`lair`、`placed-template` 拦截引导 `template`、`indeterminate` exit 5 禁重放、自动 `syncDefeated`）、`run`（单 WS 复用前置 `Guard` 弹窗/占位/步速/0HP 链接 PC `CHECK_DEATH_SAVE` 暂停、0HP NPC 自动 `SKIP`、`execute-turn` + `postJs` 捕获攻击卡 + 账本入账）。
+  - AoE / 兜底 / 效果 / 规则：`template`（CDP 原生 `Page.bringToFront` + Midi-QOL `Fireball` 全链路实测 **2.02s**，较原 PS1 版 5.4s 提速 2.7 倍）、`aoe`（手动多目标豁免兜底）、`manual <damage|heal|temp|set-hp|consume|condition|deathsave|chat>`（修复 `--add`/`--remove` 同条件冲突）、`effect <list|show|create|delete>`（DAE `allValidSpecKeys` 校验）、`rules <keyword>`（直连本地 5E 不全书）。
+- **PL 侧薄 CLI 增强**：新增 `fvtt-pl watch --standby` 常态待机与战斗自动启停、DM 倒序回退回合保护（`--last-round`/`--last-turn`/`rewound=true`）、t-1（`PL_ON_DECK`）状态与战术简报预取、`fvtt-pl prefs` 玩家行动偏好、防超游阵营分队与变化简报（`PL BRIEF`/`BRIEF_DELTA`）、30s 提醒卡与可配置快捷行动面板（默认关闭）、以及施法红线与经审计 `fvtt-pl cast-prompt`（仅弹原生确认框，不代放模板不代掷骰）。
+- **离线回归与发布门禁**：新增 `tests/dm-cli-selftest/dm-cli.test.ts`（**29 passed**），连同 `pl-cli.test.ts`（**53 passed**）、`run-tests.ps1`（PL 保留版 + DM 语法/会话 mock）与 `session.test.cjs` 全部接入 `release.ps1`；`build.ps1` 同步把 `CHANGELOG.md` 打入分发包。
 
 v0.5.0 — 2026-12-19。统一 Node/TS 薄 CLI 起步（PL 侧 `fvtt-pl` 率先收敛）+ 保留原技能脚本与独立外部依赖：
 - **统一 Node 24/TS 薄 CLI（`cli/`，`fvtt` / `fvtt-pl`）**：零第三方运行时依赖（直用 Node 24 原生 TypeScript、`fetch`、`WebSocket`）；外部 `arcanedesk-cli` 与 5E 不全书继续作为独立依赖项，不随本包打包或再分发。

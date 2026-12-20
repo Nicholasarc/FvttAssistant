@@ -8,10 +8,10 @@ description: FVTT 套组的统一新用户入口（第一次用先读）：每�
 目标：让没用过的人在自己的 Foundry 世界里**先跑通一次真实只读调用**，再按需要装可选模块、进入具体业务。
 第一次不要背技能表，只做三件事：**要信息 → 接上 → 只读验证**。
 
-> **每次会话启动第一件事：问用户身份** ——「这次您是 DM（默认）还是 PL（玩家）？」。未回答/默认 → DM；用户答 PL → 先运行 `scripts\fvtt-mode.ps1 -Mode pl`（DM 用 `-Mode dm`），再走 `fvtt-pl-mode`。**每次启动都重新问，不沿用上次答案**；只有首次接入且还没有配置文件时，才接着走下面的 onboarding（其中的 `onboard.ps1` 也会问身份）。
+> **每次会话启动第一件事：问用户身份** ——「这次您是 DM（默认）还是 PL（玩家）？」。未回答/默认 → DM；用户答 PL → 先运行 `fvtt mode pl`（DM 用 `fvtt mode dm`；交互终端直接运行 `fvtt mode` 可菜单选择；兼容脚本：`scripts\fvtt-mode.ps1 -Mode dm|pl`），再走 `fvtt-pl-mode`。**每次启动都重新问，不沿用上次答案**；只有首次接入且还没有配置文件时，才接着走下面的 onboarding（其中的 `onboard.ps1` 也会问身份）。
 >
-> - **DM 身份**：按下面的 GM 流程（要 GM 账号、起专用调试 Chrome、doctor 体检）。
-> - **PL 身份**：不要向用户要 GM 账号、不要起专用调试 Chrome。用用户本人**已登录的浏览器会话**（同一账号、同一窗口，不另开），配置 `"mode": "pl"`（或 `onboard.ps1 -Mode pl -TargetUrl <网址> -Workspace <目录>`，PL 身份不启动浏览器）；体检 `fvtt-check.ps1` 在 `mode=pl` 时走 `--no-gm` 只读分支（账号/dnd5e/midi/可访问 Actor，不再因账号是 GM 判 FAIL）。`fvtt-pl-mode` 不再设字段白名单、不拒绝 GM 账号——实际可写范围由 Foundry 账号权限决定。详见包根 `PL-MODE.md`。
+> - **DM 身份**：按下面的 GM 流程（要 GM 账号、起专用调试 Chrome、doctor 体检），战斗/副 DM 工具优先用 `fvtt-dm`。
+> - **PL 身份**：不要向用户要 GM 账号；配置 `"mode": "pl"`（支持独立 `chrome-profile-pl` 调试窗口），强制非 GM 账号与防超游读遮罩/写白名单，走 `fvtt-pl`（详见包根 `PL-MODE.md`）。
 
 ## 0. 向用户要什么
 

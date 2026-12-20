@@ -11,7 +11,7 @@ PL 是给**玩家**用的**严格受限、防越权且防超游**的适度辅助
 > 这次您是 **DM（默认）** 还是 **PL（玩家）**？
 
 - 直接回车/不回答/说「默认」→ **DM**（走 `fvtt-onboarding` / `fvtt-arcanedesk-local` 的 GM 流程）。
-- 答 PL → 助手运行 `skills\fvtt-onboarding\scripts\fvtt-mode.ps1 -Mode pl`（写 `"mode":"pl"`），并按本文件/`fvtt-pl-mode` 走。
+- 答 PL → 运行顶层命令 `fvtt mode pl`（或在交互终端直接运行 `fvtt mode` 菜单选择；兼容脚本 `skills\fvtt-onboarding\scripts\fvtt-mode.ps1 -Mode pl`），写 `"mode":"pl"`，并按本文件/`fvtt-pl-mode` 走。
 - **严格隔离**：`mode=pl` 时所有 GM / 副 DM 脚本（`deputy-common.ps1`）直接硬拒绝（`PL_MODE_BLOCKED`）；`fvtt-pl` 强制要求 `mode=pl` 且**强制非 GM 账号**（`PL_REQUIRES_NON_GM`），且 CLI 层面**彻底不暴露 `debug-eval`**。
 
 ## 能做什么
@@ -24,12 +24,18 @@ PL 是给**玩家**用的**严格受限、防越权且防超游**的适度辅助
    - ② **事件驱动持续跨轮监听**：单 WebSocket 复用 + Foundry 原生 `Hooks.on('updateCombat'/'deleteCombat'/'createCombat')` 毫秒级唤醒，3+ 人团战前一位行动时弹出 `PL_ON_DECK` 与右下角现代提醒卡；每次在你的回合给完推荐后并行挂起 `--skip-turn-key` 监听下一轮。
    - ③ **可选一键执行**：你在对话里回一句「执行 A」，助手才委托外部 `arcanedesk-cli execute-turn --no-gm`（硬锁 `advance=false`）按顺序执行预排动作，绝不自动过回合。
 
-## 快速用法（v0.5.0 `fvtt-pl` CLI）
+## 快速用法（v0.6.0 `fvtt-pl` CLI）
 
 安装（`install.ps1`）后可直接在任意终端使用 `fvtt-pl`（若未写入 PATH 垫片，可用 `node <skills>\fvtt-pl-mode\scripts\fvtt-pl.mjs` 替代）：
 
 ```powershell
-# 1. 我是谁 / 我的卡 / 我的回合 / 资源 / 可一键执行动作
+# 0. 切换身份 / 配置行动风格偏好（资源策略、战术优先级、是否启用快捷行动面板）
+fvtt mode pl
+fvtt-pl prefs show
+fvtt-pl prefs set --resource balanced --priority control --avoid-friendly-fire on --action-panel off
+fvtt-pl prefs reset
+
+# 1. 我是谁 / 我的卡 / 我的回合 / 资源 / 防超游战术简报 / 可一键执行动作
 fvtt-pl status
 fvtt-pl status --actions
 fvtt-pl status --full
@@ -41,12 +47,16 @@ fvtt-pl actor set  --actor <id> --set "system.details.trait=谨慎冷静"
 fvtt-pl actor set  --actor <id> --set "system.details.trait=谨慎冷静" --apply
 fvtt-pl actor set  --actor <id> --patch-file patch.json --apply
 
-# 3. 挂后台事件驱动监听（轮到我或前一位行动时毫秒级唤醒 + 右下角提醒卡）
-fvtt-pl watch --battle-id <id> --timeout 3600
-fvtt-pl watch --battle-id <id> --skip-turn-key "<battleId>:<round>:<index>:<tokenId>"
+# 3. 仅弹出 Foundry 原生施法/物品确认框（不代放模板、不代掷骰子）
+fvtt-pl cast-prompt --item "Fireball"
 
-# 4. 轮到我了：登记推荐 → 给用户看 → 用户说「执行 A」→ 确认执行
-fvtt-pl recommend --json '{"summary":"...","options":[...]}'
+# 4. 挂后台事件驱动监听（常态待机、t-1 预判、倒序回退保护、30s 桌面提醒卡）
+fvtt-pl watch --standby
+fvtt-pl watch --battle-id <id> --timeout 3600 --popup-ms 30000
+fvtt-pl watch --battle-id <id> --skip-turn-key "<battleId>:<round>:<index>:<tokenId>" --last-round <r> --last-turn <t>
+
+# 5. 轮到我了：登记推荐（Windows 推荐 --file）→ 给用户看 → 用户说「执行 A」→ 确认执行
+fvtt-pl recommend --file rec.json
 fvtt-pl execute --rec-id <r-...> --option A --confirm
 ```
 

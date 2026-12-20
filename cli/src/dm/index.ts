@@ -1,0 +1,107 @@
+import { extractErrorMessage, isCliError } from '../core/errors.ts';
+import { runActionCommand } from './action.ts';
+import { runActionsCommand, runUsesCommand } from './actions.ts';
+import { runAoeCommand } from './aoe.ts';
+import { runEffectCommand } from './effect.ts';
+import { runLedgerCommand } from './ledger.ts';
+import { runManualCommand } from './manual.ts';
+import { runMoveCommand } from './move.ts';
+import { runRulesCommand } from './rules.ts';
+import { runRunnerCommand } from './runner.ts';
+import { runSessionCommand } from './session.ts';
+import { runStateCommand } from './state.ts';
+import { runTemplateCommand } from './template.ts';
+import { runWatchCommand } from './watch.ts';
+
+function printDmHelp(): void {
+  console.log(
+    [
+      'FVTT Assistant · DM / 副 DM 薄 CLI（v0.6.0）',
+      '用法: fvtt-dm <subcommand> [options]',
+      '',
+      '只读 / 战况 / 会话 / 监听:',
+      '  state      只读战况快照与测距（--quick / --all-distances / --full / --list-actions）',
+      '  actions    battle-context 动作 ID 速查（--token / --match / --all）',
+      '  uses       itemId + activityId 速查（use-action / 轮外动作用）',
+      '  session    战斗全生命周期（audit | snapshot | options | start | watch | collect | stop | finish | report | reset）',
+      '  watch      Hooks.on 事件驱动监听（回合唤醒 / 反应触发窗口 / --standby / 自动重连）',
+      '',
+      '核心战斗写操作与账本:',
+      '  ledger     战斗账本（show | init | spend | record | override | sync | journal | reconcile）',
+      '  move       格路径移动、速度预算与借机攻击候选（--disengage / --force / --dry-run）',
+      '  action     单动作执行（可轮外 reaction/legendary/mythic/lair，自动扣账与 syncDefeated）',
+      '  run        战斗回合批处理执行器（前置 Guard + 单 WS 复用 + 账本集成）',
+      '',
+      'AoE / 手动兜底 / 效果 / 规则:',
+      '  template   模板法术（CDP bringToFront + midi-qol 自动结算）',
+      '  aoe        手动多目标豁免结算（兜底）',
+      '  manual     手动结算模板（damage | heal | temp | set-hp | consume | condition | deathsave | chat）',
+      '  effect     ActiveEffect 工具箱（list | show | create | delete，含 DAE 键校验）',
+      '  rules      5E 不全书本地规则速查',
+      '',
+      '运行 fvtt-dm <subcommand> --help 查看详细参数。'
+    ].join('\n')
+  );
+}
+
+export async function runDmCli(argv: string[]): Promise<number> {
+  const [sub, ...rest] = argv;
+  if (!sub || sub === '-h' || sub === '--help' || sub === 'help') {
+    printDmHelp();
+    return 0;
+  }
+  if (sub === '-v' || sub === '--version') {
+    console.log('0.6.0');
+    return 0;
+  }
+
+  try {
+    switch (sub) {
+      case 'state':
+        return await runStateCommand(rest);
+      case 'actions':
+        return await runActionsCommand(rest);
+      case 'uses':
+        return await runUsesCommand(rest);
+      case 'session':
+        return await runSessionCommand(rest);
+      case 'watch':
+        return await runWatchCommand(rest);
+      case 'ledger':
+        return await runLedgerCommand(rest);
+      case 'move':
+        return await runMoveCommand(rest);
+      case 'action':
+        return await runActionCommand(rest);
+      case 'run':
+      case 'runner':
+        return await runRunnerCommand(rest);
+      case 'template':
+        return await runTemplateCommand(rest);
+      case 'aoe':
+        return await runAoeCommand(rest);
+      case 'manual':
+        return await runManualCommand(rest);
+      case 'effect':
+        return await runEffectCommand(rest);
+      case 'rules':
+        return await runRulesCommand(rest);
+      default:
+        console.error(
+          `DM_UNKNOWN_COMMAND 未知 fvtt-dm 子命令: ${sub}（可用: state, actions, uses, session, watch, ledger, move, action, run, template, aoe, manual, effect, rules）`
+        );
+        return 1;
+    }
+  } catch (err) {
+    if (isCliError(err)) {
+      if (err.rawOutput) {
+        console.log(err.rawOutput);
+      } else {
+        console.error(err.message);
+      }
+      return err.exitCode;
+    }
+    console.error(extractErrorMessage(err));
+    return 1;
+  }
+}

@@ -18,10 +18,11 @@ foreach ($file in $psFiles) {
   if ($e -and $e.Count -gt 0) { throw ("PS1 syntax error in {0}: {1}" -f $file.FullName, ($e -join '; ')) }
 }
 
-# 2) PL 页面端 JS async 函数体语法检查（保留版 skill + cli 内置浏览器脚本）
+# 2) PL & DM 页面端 JS async 函数体语法检查（保留版 skill + cli 内置浏览器脚本）
 $plJsDirs = @(
   (Join-Path $repo 'skills\fvtt-pl-mode\scripts\js'),
-  (Join-Path $repo 'cli\src\pl\browser')
+  (Join-Path $repo 'cli\src\pl\browser'),
+  (Join-Path $repo 'cli\src\dm\browser')
 )
 $jsCheck = @'
 const fs = require("fs"), path = require("path");
@@ -36,13 +37,15 @@ for (const dir of process.argv.slice(1)) {
 }
 '@
 & node -e $jsCheck @plJsDirs
-if ($LASTEXITCODE -ne 0) { throw 'PL JS async syntax check failed' }
+if ($LASTEXITCODE -ne 0) { throw 'Browser JS async syntax check failed' }
 
 # 2b) 统一 CLI TypeScript 入口加载检查（Node 24 原生 TS 擦除）
-$cliEntry = Join-Path $repo 'cli\bin\fvtt-pl.ts'
-$cliVerOut = & node $cliEntry --version 2>&1 | Out-String
-if ($LASTEXITCODE -ne 0 -or $cliVerOut.Trim() -notmatch '^\d+\.\d+\.\d+') {
-  throw ("CLI TS startup check failed: " + $cliVerOut)
+foreach ($entryRel in @('cli\bin\fvtt.ts', 'cli\bin\fvtt-pl.ts', 'cli\bin\fvtt-dm.ts')) {
+  $cliEntry = Join-Path $repo $entryRel
+  $cliVerOut = & node $cliEntry --version 2>&1 | Out-String
+  if ($LASTEXITCODE -ne 0 -or $cliVerOut.Trim() -notmatch '^\d+\.\d+\.\d+') {
+    throw ("CLI TS startup check failed ($entryRel): " + $cliVerOut)
+  }
 }
 
 # 3) Mock CLI 集成回归
