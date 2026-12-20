@@ -17,7 +17,7 @@
 | `skills\fvtt-*`（4 个） | **精简技能源（source of truth）** | `fvtt-onboarding`、`fvtt-dm`、`fvtt-pl`、`fvtt-actor`。只放触发边界、红线、工作流与 `--help` 索引，深度知识下沉至 `references/`；**禁止在 `skills/` 中新增脚本文件**（`run-tests.ps1` 会硬拦截）。 |
 | `build.ps1` | 构建脚本 | `pwsh -File build.ps1`：校验 `manifest.json` 的 `skills` 与 `skills\fvtt-*` 一致、无 `cli\node_modules`，把包根文件 + `skills\` + `cli\` 打进 `release\fvtt-assistant-v<version>.zip`。`-CheckOnly` 只校验。 |
 | `install.ps1` | 安装脚本 | 复制 `skills/fvtt-*` 到目标目录并配置全局垫片。<br>- 作者本机开发模式：`pwsh -File install.ps1 -SkillsDir D:\DND\5E\.agents\skills -LinkCli -CleanObsolete -SkipConfig`（全局垫片直指本仓库 `cli\bin\fvtt*.ts`，不产生重复 `fvtt-cli` 副本）<br>- 分发模式（不加 `-LinkCli`）：复制 `cli/` 到 `<SkillsDir>\..\fvtt-cli`。 |
-| `release.ps1` | 发布脚本 | 一条命令完成：校验版本/README/tag → `tsc --noEmit` + 全套离线回归（含 `assist.test.ts`）→ `build.ps1` → `git commit`/tag/push → 若传 `-InstallSkillsDir` 或设置了 `FVTT_INSTALL_SKILLS_DIR` 则同步并校验哈希一致。 |
+| `release.ps1` | 发布脚本 | 一条命令完成：校验版本/README/tag → `tsc --noEmit` + 全套离线回归（含 `assist.test.ts`）→ `build.ps1` → `git commit`/tag/push → 自动通过 `gh release create` 发布 GitHub Release（提取 `CHANGELOG.md` 说明并上传 zip/tgz，`-SkipGhRelease` 可跳过）→ 若传 `-InstallSkillsDir` 或设置了 `FVTT_INSTALL_SKILLS_DIR` 则同步并校验哈希一致。 |
 | `tests\` | **离线回归套件（canonical）** | `tests\pl-mode-selftest\pl-cli.test.ts`、`tests\pl-mode-selftest\assist.test.ts`、`tests\dm-cli-selftest\dm-cli.test.ts`、`tests\cli-extended-selftest\extended-cli.test.ts`、`tests\native-combat-selftest\native-combat.test.ts`、`tests\dm-session-selftest\session.test.cjs` + `run-tests.ps1`（PS1 AST / 浏览器 JS async / CLI 启动 / `skills/` 零旧脚本 / 文档防腐 / 术语表哈希一致守卫）。全部 100% 原生 CDP，不联网、不开浏览器、不写真实世界。 |
 | `release\*.zip`、`.fvtt-assistant.json`、`.fvtt-assistant\` | 产物与运行状态 | **不入库**（`.gitignore`）；绝不提交真实服务器地址、凭据或对局记录。 |
 

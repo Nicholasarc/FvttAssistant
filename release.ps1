@@ -5,9 +5,10 @@
     3) 跑 build.ps1（仓库模式）生成 release\fvtt-assistant-v<version>.zip 与 .tgz
     4) 检查无意外未跟踪文件（或传 -AllowUntracked），暂存已跟踪改动 → commit "Release v<version>" → 打 annotated tag v<version>
     5) git push origin main + tag（-NoPush 可跳）
-    6) 若传入 -InstallSkillsDir 或设置了环境变量 FVTT_INSTALL_SKILLS_DIR，则用 install.ps1 同步到目标运行环境并校验哈希一致
+    6) 若本机可用 gh CLI（且未传 -NoPush / -SkipGhRelease），自动创建 GitHub Release 并附带 CHANGELOG 节选与 zip/tgz 产物
+    7) 若传入 -InstallSkillsDir 或设置了环境变量 FVTT_INSTALL_SKILLS_DIR，则用 install.ps1 同步到目标运行环境并校验哈希一致
   用法:
-    pwsh -File release.ps1                                                       # 正式发布（不自动同步本机 skills 目录）
+    pwsh -File release.ps1                                                       # 正式发布（含自动创建 GitHub Release）
     pwsh -File release.ps1 -InstallSkillsDir D:\some\workspace\.agents\skills    # 发布并同步到指定运行环境
     pwsh -File release.ps1 -DryRun                                               # 只打印状态与计划，不写入
     pwsh -File release.ps1 -SkipTests -NoPush                                    # 本地发版/调试
@@ -18,6 +19,7 @@ param(
   [switch]$LinkCli,
   [switch]$SkipTests,
   [switch]$NoPush,
+  [switch]$SkipGhRelease,
   [switch]$AllowUntracked,
   [switch]$DryRun
 )
@@ -46,7 +48,7 @@ foreach ($req in @('skills\fvtt-onboarding\SKILL.md', 'skills\fvtt-dm\SKILL.md',
 Write-Output ("RELEASE version={0} tag={1} repo={2}" -f $version, $tag, $repo)
 if ($DryRun) {
   $installLabel = if ($InstallSkillsDir) { $InstallSkillsDir } else { '(skip: no -InstallSkillsDir / FVTT_INSTALL_SKILLS_DIR)' }
-  Write-Output ("DRYRUN branch={0} dirty={1} would: typecheck -> tests -> build -> git commit({2}) -> tag {3} -> push main+tag -> install to {4}" -f $branch, [bool]$dirty, $(if ($dirty) { 'dirty changes' } else { 'no-change' }), $tag, $installLabel)
+  Write-Output ("DRYRUN branch={0} dirty={1} would: typecheck -> tests -> build -> git commit({2}) -> tag {3} -> push main+tag -> gh release -> install to {4}" -f $branch, [bool]$dirty, $(if ($dirty) { 'dirty changes' } else { 'no-change' }), $tag, $installLabel)
   exit 0
 }
 
@@ -104,6 +106,49 @@ else {
   & git -C $repo push origin $tag
   if ($LASTEXITCODE -ne 0) { throw ("git push origin {0} 失败——本地 tag 已建立；修好后 `git push origin {0}`，再手动运行 install.ps1。" -f $tag) }
   Write-Output ("PUSHED main + {0}" -f $tag)
+
+  # 4b) 自动创建 GitHub Release 并上传 zip / tgz 产物
+  if ($SkipGhRelease) {
+    Write-Output 'GH_RELEASE skipped (-SkipGhRelease)'
+  } else {
+    $ghCmd = Get-Command gh -ErrorAction SilentlyContinue
+    if (-not $ghCmd) {
+      Write-Warning ("未检测到 gh CLI，已跳过 GitHub Release 创建。可手动执行: gh release create {0} release\*`{1}`* --title `"FVTT Assistant {0}`" --generate-notes" -f $tag, $version)
+    } else {
+      $assets = @(
+        (Join-Path $repo ("release\fvtt-assistant-{0}.tgz" -f $version)),
+        (Join-Path $repo ("release\fvtt-assistant-npm-v{0}.zip" -f $version)),
+        (Join-Path $repo ("release\fvtt-assistant-v{0}.zip" -f $version))
+      ) | Where-Object { Test-Path -LiteralPath $_ }
+
+      # 从 CHANGELOG.md 提取对应版本节作为 Release Notes
+      $notesTmp = Join-Path ([System.IO.Path]::GetTempPath()) ("fvtt-release-notes-{0}.md" -f $tag)
+      $hasNotes = $false
+      $changelogPath = Join-Path $repo 'CHANGELOG.md'
+      if (Test-Path -LiteralPath $changelogPath) {
+        $clRaw = Get-Content -Raw -Encoding UTF8 -LiteralPath $changelogPath
+        $rx = "(?ms)^## \[" + [regex]::Escape($tag) + "\][^\r\n]*\r?\n(.*?)(?=^---|\r?\n## \[|\z)"
+        $m = [regex]::Match($clRaw, $rx)
+        if ($m.Success -and $m.Groups[1].Value.Trim()) {
+          Set-Content -LiteralPath $notesTmp -Value $m.Groups[1].Value.Trim() -Encoding utf8
+          $hasNotes = $true
+        }
+      }
+
+      try {
+        $ghArgs = @('release', 'create', $tag) + $assets + @('--title', ("FVTT Assistant {0}" -f $tag))
+        if ($hasNotes) { $ghArgs += @('--notes-file', $notesTmp) } else { $ghArgs += '--generate-notes' }
+        & gh @ghArgs
+        if ($LASTEXITCODE -ne 0) {
+          Write-Warning ("gh release create {0} 返回 exit {1}；Git tag 已成功推送，请按需手动检查 GitHub Release。" -f $tag, $LASTEXITCODE)
+        } else {
+          Write-Output ("GH_RELEASE OK {0} assets={1}" -f $tag, $assets.Count)
+        }
+      } finally {
+        if (Test-Path -LiteralPath $notesTmp) { Remove-Item -LiteralPath $notesTmp -Force -ErrorAction SilentlyContinue }
+      }
+    }
+  }
 }
 
 # 5) 可选：安装到指定运行环境（仅在传入 -InstallSkillsDir 或设置 FVTT_INSTALL_SKILLS_DIR 时执行）
