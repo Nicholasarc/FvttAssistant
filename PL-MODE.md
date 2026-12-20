@@ -1,6 +1,6 @@
 # PL 模式（玩家辅助）— FVTT Assistant
 
-PL 是给**玩家**用的**严格受限、防越权且防超游**的适度辅助：因为 Foundry VTT 客户端默认会把场景里未授权怪物的数据（甚至 `permission=0` 的精确 HP/AC/技能和 `hidden=true` 伏兵）同步到浏览器内存，且允许玩家修改自己角色卡的任意数值，所以**绝不能依赖 Foundry 自身权限把关**——必须由本套件在工具层面强制封堵越权读写。
+PL 是给**玩家**用的**严格受限、防越权且防超游**的适度辅助（设计远景见 [PHILOSOPHY.md](PHILOSOPHY.md)：降低操作与系统理解负担，不做玩家导师、不做竞技化统计或标准化战斗评分）：因为 Foundry VTT 客户端默认会把场景里未授权怪物的数据（甚至 `permission=0` 的精确 HP/AC/技能和 `hidden=true` 伏兵）同步到浏览器内存，且允许玩家修改自己角色卡的任意数值，所以**绝不能依赖 Foundry 自身权限把关**——必须由本套件在工具层面强制封堵越权读写。
 
 > **v0.7.0 架构说明**：全套件已完成统一 Node 24/TS CLI 化（`fvtt` / `fvtt-dm` / `fvtt-pl` / `fvtt actor` / `fvtt translate`，零第三方 npm 依赖，直连 CDP）；原有 `skills\fvtt-pl-mode\scripts\*.ps1` 已全部下线收束，顶层 Skill 统一命名为 **`fvtt-pl`**（角色卡叙事编辑与头像/汉化归入公用 **`fvtt-actor`**）。当前仅战斗动作一键执行仍委托外部依赖 `arcanedesk-cli`（不随本包再分发）。
 

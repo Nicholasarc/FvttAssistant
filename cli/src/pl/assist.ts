@@ -55,6 +55,13 @@ export interface AssistProfileResource {
   recovery: string[];
 }
 
+export interface AssistPreparedSpell {
+  name: string;
+  level: number;
+  activation: string[];
+  concentration: boolean;
+}
+
 export interface AssistActorCapability {
   id: string;
   name: string;
@@ -68,10 +75,13 @@ export interface AssistActorCapability {
   };
   resources: AssistProfileResource[];
   actions: {
+    attack?: string[];
     action: string[];
     bonus: string[];
     reaction: string[];
+    special?: string[];
   };
+  preparedSpells?: AssistPreparedSpell[];
   concentration: string[];
 }
 
@@ -315,19 +325,50 @@ export function formatProfileSummary(profile: AssistProfileFile): string {
     if (actor.resources.length > 0) {
       lines.push(
         `  资源(${actor.resources.length}): ${actor.resources
-          .slice(0, 8)
           .map((r) => `${r.name}×${r.max}${r.recovery.length ? `(${r.recovery.join('/')})` : ''}`)
           .join(' · ')}`
       );
     }
+    if (actor.actions.attack && actor.actions.attack.length > 0) {
+      lines.push(`  攻击(${actor.actions.attack.length}): ${actor.actions.attack.join('、')}`);
+    }
+    if (actor.actions.action.length > 0) {
+      lines.push(`  动作(${actor.actions.action.length}): ${actor.actions.action.join('、')}`);
+    }
     if (actor.actions.bonus.length > 0) {
-      lines.push(`  附赠动作(${actor.actions.bonus.length}): ${actor.actions.bonus.slice(0, 8).join('、')}`);
+      lines.push(`  附赠动作(${actor.actions.bonus.length}): ${actor.actions.bonus.join('、')}`);
     }
     if (actor.actions.reaction.length > 0) {
-      lines.push(`  反应(${actor.actions.reaction.length}): ${actor.actions.reaction.slice(0, 8).join('、')}`);
+      lines.push(`  反应(${actor.actions.reaction.length}): ${actor.actions.reaction.join('、')}`);
     }
-    if (actor.concentration.length > 0) {
-      lines.push(`  专注项(${actor.concentration.length}): ${actor.concentration.slice(0, 8).join('、')}`);
+    if (actor.actions.special && actor.actions.special.length > 0) {
+      lines.push(`  特殊/免费(${actor.actions.special.length}): ${actor.actions.special.join('、')}`);
+    }
+    if (actor.preparedSpells && actor.preparedSpells.length > 0) {
+      const byLevel = new Map<number, AssistPreparedSpell[]>();
+      for (const sp of actor.preparedSpells) {
+        const list = byLevel.get(sp.level) ?? [];
+        list.push(sp);
+        byLevel.set(sp.level, list);
+      }
+      lines.push(`  魔法/法术(${actor.preparedSpells.length}):`);
+      for (const lvl of Array.from(byLevel.keys()).sort((a, b) => a - b)) {
+        const label = lvl === 0 ? '戏法' : `${lvl}环`;
+        const formatted = (byLevel.get(lvl) ?? []).map((sp) => {
+          const tags: string[] = [];
+          if (sp.activation.includes('bonus')) tags.push('附');
+          if (sp.activation.includes('reaction')) tags.push('反');
+          if (sp.activation.includes('special')) tags.push('特');
+          if (sp.concentration) tags.push('专');
+          return tags.length > 0 ? `${sp.name}[${tags.join('][')}]` : sp.name;
+        });
+        lines.push(`    ${label}: ${formatted.join(' · ')}`);
+      }
+    }
+    const spellNames = new Set((actor.preparedSpells ?? []).map((s) => s.name));
+    const nonSpellConc = actor.concentration.filter((name) => !spellNames.has(name));
+    if (nonSpellConc.length > 0) {
+      lines.push(`  专注项(${nonSpellConc.length}): ${nonSpellConc.join('、')}`);
     }
   }
   const pb = profile.playbook;

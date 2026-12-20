@@ -5,6 +5,7 @@
 
 > **每次会话启动先问身份**：agent 会先问「这次您是 DM（默认）还是 PL（玩家）？」，未回答按 DM。用户可直接运行 `fvtt mode`（交互菜单）或 `fvtt mode dm` / `fvtt mode pl`；每次启动重新问。
 > **全量原生 CLI（v1.0.0）**：`fvtt`（`mode` / `onboard` / `launch` / `check` / `actor` / `translate` / `dm` / `pl`）、`fvtt-dm`（21 个 DM/副 DM/备团/Plutonium/战斗子命令，含 `next-turn`）、`fvtt-pl`（PL 防超游子命令）。**100% 原生 CDP 直连、零第三方 npm 依赖、彻底脱离 `arcanedesk-cli`**，不再在 `skills/` 内保留旧 `.ps1` 脚本。
+> **设计哲学先看 [PHILOSOPHY.md](PHILOSOPHY.md)**：注意力解放，而非游戏导师——降低 FVTT 操作与系统理解负担，不做竞技化评分与重型复盘。
 > **维护 / 二次开发先看 [MAINTAINING.md](MAINTAINING.md)**：源 = 仓库 `skills\` 与 `cli\`；`build.ps1` 校验/打包；`install.ps1 -LinkCli` 支持开发者直连源码免复制。
 >
 > **新用户先看 [ONBOARDING.md](ONBOARDING.md)**：直接运行 `fvtt onboard`（或包根 `pwsh -File onboard.ps1`）完成引导与原生 CDP 体检（`fvtt check`）。

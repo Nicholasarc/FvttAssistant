@@ -5,7 +5,7 @@
 - `skills/` 仅保留 **4 个精简核心 Skill**（`fvtt-onboarding`、`fvtt-dm`、`fvtt-pl`、`fvtt-actor`）与按需 `references/`，**0 个遗留脚本**；
 - `tests/` 包含完整的离线回归套件（119 项全原生 CDP 协议级用例 + `session.test.cjs` + 语法与零遗留脚本守卫）。
 
-用户怎么用看 `README.md` / `ONBOARDING.md` / `PL-MODE.md` / `DEPENDENCIES.md`。
+用户怎么用看 `README.md` / `ONBOARDING.md` / `PL-MODE.md` / `DEPENDENCIES.md`；**设计远景与取舍边界看 [PHILOSOPHY.md](PHILOSOPHY.md)**。
 
 ---
 

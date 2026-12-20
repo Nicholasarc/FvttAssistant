@@ -213,11 +213,25 @@ try {
   assert.equal(state.events.length, 512);
   assert.ok(state.dropped > 0);
 
-  // Ignore unrelated deleteCombat, end on matching deleteCombat
+  // Ignore unrelated deleteCombat
   hooks.get('deleteCombat')?.({ id: 'other' });
   assert.equal((await callSnippet<typeof state>(baseArg)).ended, false);
+
+  // Regression: final HP change right before deleteCombat (within 60ms debounce) must be flushed before end!
+  actors[1].system.attributes.hp.value = 10;
+  state = await callSnippet<typeof state>(baseArg);
+  const ackBeforeEnd = state.events.at(-1)!.seq;
+  actors[1].system.attributes.hp.value = 1;
+  hooks.get('updateActor')?.(actors[1]);
+  // Immediately end battle before 60ms debounce timer fires
   hooks.get('deleteCombat')?.(battle);
-  assert.equal((await callSnippet<typeof state>(baseArg)).ended, true);
+  const finalState = await callSnippet<typeof state>({ ...baseArg, epoch: state.epoch, ack: ackBeforeEnd });
+  assert.equal(finalState.ended, true);
+  assert.match(formatAssistSummary(finalState.events), /B\s+HP 1 → 1/);
+  assert.ok(
+    finalState.events.findIndex((e) => e.type === 'state') < finalState.events.findIndex((e) => e.type === 'end'),
+    'final state snapshot must be emitted before end event'
+  );
 
   // Cleanup & epoch rotation
   await callSnippet({ ...baseArg, op: 'stop' });
@@ -265,9 +279,10 @@ try {
   await assert.rejects(() => runBindCommand([...cfgArgs, 'bogus']), /未知 bind 子操作/);
   await assert.rejects(() => runBindCommand([...cfgArgs, 'list', '--strategy', 'x']), /仅用于 bind playbook/);
 
-  // Seed rich dnd5e 5.x items on actor A to verify profile extraction (activities, recovery, concentration)
+  // Seed rich dnd5e 5.x items on actor A to verify official 2024 profile separation (attack, action, bonus, reaction, special, preparedSpells)
   actors[0].items = [
     { name: 'Warlock', type: 'class', system: { levels: 5, subclass: { name: 'Fiend' } } },
+    { name: 'Short Sword', type: 'weapon', system: { activation: { type: 'action' } } },
     {
       name: 'Hex',
       type: 'spell',
@@ -296,11 +311,37 @@ try {
       }
     },
     {
+      name: 'Dark Ones Own Luck',
+      type: 'feat',
+      system: {
+        uses: { max: 1, spent: 0, recovery: [{ period: 'lr' }] },
+        activation: { type: 'special' }
+      }
+    },
+    {
       name: 'Unprepared Spell',
       type: 'spell',
       system: {
         level: 2,
         preparation: { mode: 'prepared', prepared: false },
+        activation: { type: 'action' }
+      }
+    },
+    {
+      name: 'No Slot High Spell',
+      type: 'spell',
+      system: {
+        level: 4,
+        preparation: { mode: 'always', prepared: true },
+        activation: { type: 'action' }
+      }
+    },
+    {
+      name: 'Innate Boon Spell',
+      type: 'spell',
+      system: {
+        level: 3,
+        preparation: { mode: 'innate', prepared: true },
         activation: { type: 'action' }
       }
     }
@@ -312,11 +353,30 @@ try {
   assert.ok(profileFile, 'expected .profile.json generated on bind');
   const savedProfile = JSON.parse(fs.readFileSync(path.join(assistDir, profileFile), 'utf8'));
   assert.equal(savedProfile.actors[0].level, 5);
-  assert.deepEqual(savedProfile.actors[0].actions.bonus, ['Hex']);
-  assert.deepEqual(savedProfile.actors[0].actions.reaction, ['Shield']);
+  assert.deepEqual(savedProfile.actors[0].actions.attack, ['Short Sword']);
+  assert.deepEqual(savedProfile.actors[0].actions.action, ['Magical Cunning']);
+  assert.deepEqual(savedProfile.actors[0].actions.bonus, []);
+  assert.deepEqual(savedProfile.actors[0].actions.reaction, []);
+  assert.deepEqual(savedProfile.actors[0].actions.special, ['Dark Ones Own Luck']);
+  assert.deepEqual(
+    savedProfile.actors[0].preparedSpells,
+    [
+      { name: 'Hex', level: 1, activation: ['bonus'], concentration: true },
+      { name: 'Shield', level: 1, activation: ['reaction'], concentration: false },
+      { name: 'Innate Boon Spell', level: 3, activation: ['action'], concentration: false }
+    ]
+  );
   assert.deepEqual(savedProfile.actors[0].concentration, ['Hex']);
   assert.equal(savedProfile.actors[0].resources[0].recovery[0], 'lr');
-  assert.equal(savedProfile.actors[0].actions.action.includes('Unprepared Spell'), false);
+  assert.equal(savedProfile.actors[0].preparedSpells.some((s: { name: string }) => s.name === 'Unprepared Spell'), false);
+  assert.equal(savedProfile.actors[0].preparedSpells.some((s: { name: string }) => s.name === 'No Slot High Spell'), false);
+  const summaryText = formatProfileSummary(savedProfile);
+  assert.match(summaryText, /攻击\(1\): Short Sword/);
+  assert.match(summaryText, /动作\(1\): Magical Cunning/);
+  assert.match(summaryText, /特殊\/免费\(1\): Dark Ones Own Luck/);
+  assert.match(summaryText, /魔法\/法术\(3\):/);
+  assert.match(summaryText, /Hex\[附\]\[专\]/);
+  assert.match(summaryText, /Shield\[反\]/);
 
   // Add playbook notes and verify refresh preserves them
   await runBindCommand([

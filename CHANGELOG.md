@@ -7,7 +7,7 @@
 ## [Unreleased]
 
 ### 当前进度
-- v1.1.0 已发布（PL 玩家战斗辅助增强：新增 `bind` / `assist` / `report`、预烘焙能力画像与 `playbook` 备注、多角色 `watch` 过滤与阵营分类修正）；待在真实非 GM 玩家窗口（9334）完成 PL 模式及 `assist` 面板/Midi-QOL 信号真机复核。
+- v1.1.1 已发布（新增顶层设计哲学 [PHILOSOPHY.md](PHILOSOPHY.md)；PL `bind` 画像改为按 D&D 2024 官方动作经济分类并独立展示可用法术、剔除无环位高环法术，并在 `fvtt-pl` 明确「先看画像目录，按需查单条详情」的软约定）；待在真实非 GM 玩家窗口（9334）完成 PL 战斗与 `assist` 面板/Midi-QOL 信号真机复核。
 
 ### 已知问题 / 待改进
 1. **PL 原生战斗引擎待非 GM 玩家端真机补测**：PL 侧 `combat-lib.js` / `turn-context.js` / `battle-context.js` / `execute-action.js` 与 DM 侧共享同一套核心执行器，且已通过 71 项离线原生 CDP 回归（`pl-cli.test.ts` 53 + `native-combat.test.ts` 18）；尚未在独立非 GM 玩家窗口（9334）跑一次真机 PL 攻击/升环/倒计时反应复核。
@@ -18,6 +18,18 @@
 
 ### 下一步待办
 - [ ] 在独立 PL 非 GM Chrome（9334）跑一次 `fvtt-pl status --actions` / `recommend` / `execute --confirm` 真机复核。
+
+---
+
+## [v1.1.1] - 2026-12-20
+
+### 核心变更（设计哲学锚定 + PL `bind` 2024 官方动作经济分类与无环位法术过滤）
+- **新增 [PHILOSOPHY.md](PHILOSOPHY.md)**：明确本项目核心远景为「注意力解放，而非游戏导师」，并在 [README.md](README.md)、[MAINTAINING.md](MAINTAINING.md)、[PL-MODE.md](PL-MODE.md) 建立引用入口（拒绝竞技化 KPI 统计、标准化战斗评分与重型表单化复盘）。
+- **PL `bind` 画像按 D&D 2024 官方分类重构（[cli/src/pl/browser/assist.js](cli/src/pl/browser/assist.js)、[cli/src/pl/assist.ts](cli/src/pl/assist.ts)）**：
+  - 拆分为 **`攻击`（武器） / `动作`（非武器非法术） / `附赠动作` / `反应` / `特殊/免费` / `魔法/法术`（按环位分组 + `[附]`/`[反]`/`[特]`/`[专]` 角标）**，保持向后兼容旧 `.profile.json`；
+  - 自动过滤超出当前最高可用法术位/契约位等级的非天生（`innate`）/非随意（`atwill`）法术，并确保被过滤法术不残留进 `专注项`；
+  - 同步在 [tests/pl-mode-selftest/assist.test.ts](tests/pl-mode-selftest/assist.test.ts) 补齐断言并通过真实角色（凯兰·隙光，Paladin 6）线上 `bind refresh` 验证。
+- **Skill 约定**：[skills/fvtt-pl/SKILL.md](skills/fvtt-pl/SKILL.md) 补充「画像作目录而非封条」原则——常规回合优先看画像，细节不清时按需查单条物品/法术。
 
 ---
 

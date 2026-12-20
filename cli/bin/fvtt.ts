@@ -8,7 +8,7 @@ import { runDmCli } from '../src/dm/index.ts';
 import { runPlCli } from '../src/pl/index.ts';
 import { runTranslateCommand } from '../src/translate/index.ts';
 
-const VERSION = '1.1.0';
+const VERSION = '1.1.1';
 
 function printRootHelp(): void {
   console.log(

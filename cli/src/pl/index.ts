@@ -11,7 +11,7 @@ import { runWatchCommand } from './watch.ts';
 function printPlHelp(): void {
   console.log(
     [
-      'FVTT Assistant · PL（玩家）模式薄 CLI（v1.1.0）',
+      'FVTT Assistant · PL（玩家）模式薄 CLI（v1.1.1）',
       '用法: fvtt-pl <subcommand> [options]',
       '',
       '子命令（严格防超游读遮罩 / 写白名单 / 不提供 debug-eval）:',
@@ -38,7 +38,7 @@ export async function runPlCli(argv: string[]): Promise<number> {
     return 0;
   }
   if (sub === '-v' || sub === '--version') {
-    console.log('1.1.0');
+    console.log('1.1.1');
     return 0;
   }
 

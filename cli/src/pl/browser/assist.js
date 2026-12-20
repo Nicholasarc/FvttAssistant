@@ -48,8 +48,15 @@ function extractActorCapability(actor) {
     .filter(([key, val]) => key !== 'pact' && Number(val?.max) > 0)
     .map(([key, val]) => [key, Number(val.max)]);
 
+  const maxRegularSlotLevel = slots.reduce((acc, [key]) => {
+    const m = /^spell([1-9])$/.exec(String(key));
+    return m ? Math.max(acc, Number(m[1])) : acc;
+  }, 0);
+  const maxCastableLevel = Math.max(maxRegularSlotLevel, pactLevel ?? 0);
+
   const resources = [];
-  const actionBuckets = { action: [], bonus: [], reaction: [] };
+  const actionBuckets = { attack: [], action: [], bonus: [], reaction: [], special: [] };
+  const preparedSpells = [];
   const concentration = [];
 
   function hasConcentrationProp(item) {
@@ -127,16 +134,49 @@ function extractActorCapability(actor) {
     }
 
     const actTypes = collectActivationTypes(item);
-    for (const t of ['action', 'bonus', 'reaction']) {
+    const isConc = hasConcentrationProp(item);
+
+    if (item.type === 'spell') {
+      const spellLevel = Number(item.system?.level ?? 0);
+      const lvl = Number.isFinite(spellLevel) && spellLevel >= 0 ? spellLevel : 0;
+      const mode = item.system?.preparation?.mode ?? item.system?.method;
+      if (lvl > 0 && mode !== 'innate' && mode !== 'atwill' && lvl > maxCastableLevel) {
+        continue;
+      }
+      if (isConc && !concentration.includes(name)) {
+        concentration.push(name);
+      }
+      const activation = ['action', 'bonus', 'reaction', 'special'].filter((t) => actTypes.has(t));
+      if (!preparedSpells.some((s) => s.name === name && s.level === lvl)) {
+        preparedSpells.push({ name, level: lvl, activation, concentration: isConc });
+      }
+      continue;
+    }
+
+    if (isConc && !concentration.includes(name)) {
+      concentration.push(name);
+    }
+
+    if (item.type === 'weapon') {
+      if (!actionBuckets.attack.includes(name)) {
+        actionBuckets.attack.push(name);
+      }
+      for (const t of ['bonus', 'reaction', 'special']) {
+        if (actTypes.has(t) && !actionBuckets[t].includes(name)) {
+          actionBuckets[t].push(name);
+        }
+      }
+      continue;
+    }
+
+    for (const t of ['action', 'bonus', 'reaction', 'special']) {
       if (actTypes.has(t) && !actionBuckets[t].includes(name)) {
         actionBuckets[t].push(name);
       }
     }
-
-    if (hasConcentrationProp(item) && !concentration.includes(name)) {
-      concentration.push(name);
-    }
   }
+
+  preparedSpells.sort((a, b) => a.level - b.level || a.name.localeCompare(b.name, 'zh-CN'));
 
   return {
     id: actor.id,
@@ -147,6 +187,7 @@ function extractActorCapability(actor) {
     spells: { pactMax, pactLevel, slots },
     resources,
     actions: actionBuckets,
+    preparedSpells,
     concentration
   };
 }
@@ -206,6 +247,7 @@ if (!state) {
   let lastTurnKey = null;
   let lastDeckKey = null;
   let lastSignature = '';
+  let lastPos = { round: null, index: null };
   let battleId = null;
   let debounceTimer = null;
 
@@ -241,9 +283,34 @@ if (!state) {
     }
   }
 
+  function flushFinalSnapshot() {
+    if (!battleId || !canvas?.ready) return;
+    try {
+      const tokenContents = canvas.scene?.tokens?.contents ?? [];
+      const visibleOwnedDocs = tokenContents.filter(
+        (doc) => doc && !doc.hidden && boundIds.includes(doc.actorId) && doc.actor?.isOwner === true
+      );
+      const rows = [];
+      for (const actorId of boundIds) {
+        const matches = visibleOwnedDocs.filter((doc) => doc.actorId === actorId);
+        if (matches.length !== 1) continue;
+        rows.push(readTokenSnapshot(matches[0]));
+      }
+      const signature = JSON.stringify([lastPos, rows]);
+      if (signature !== lastSignature) {
+        emit('state', { ...lastPos, rows });
+        lastSignature = signature;
+      }
+    } catch {
+      // Best-effort final snapshot; do not block end emission.
+    }
+  }
+
   function endBattle() {
     if (nextState.ended) return;
     clearTimeout(debounceTimer);
+    debounceTimer = null;
+    flushFinalSnapshot();
     nextState.ended = true;
     emit('end');
     panel?.remove();
@@ -434,6 +501,7 @@ if (!state) {
     }
 
     const pos = { round: combat.round, index: combat.turn };
+    lastPos = pos;
     const signature = JSON.stringify([pos, rows]);
     if (signature !== lastSignature) {
       emit('state', { ...pos, rows });
