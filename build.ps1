@@ -135,7 +135,7 @@ $stage = Join-Path ([System.IO.Path]::GetTempPath()) ('fvtt-assistant-build-' + 
 $stagePkg = Join-Path $stage 'fvtt-assistant'
 try {
   New-Item -ItemType Directory -Force -Path $stagePkg | Out-Null
-  $rootFiles = @('README.md', 'ONBOARDING.md', 'PL-MODE.md', 'MAINTAINING.md', 'CHANGELOG.md', 'DEPENDENCIES.md', 'AGENT-SETUP.md', 'manifest.json', 'package.json', 'config.example.json', 'install.ps1', 'onboard.ps1', 'check.ps1', 'build.ps1')
+  $rootFiles = @('README.md', 'ONBOARDING.md', 'PL-MODE.md', 'PHILOSOPHY.md', 'MAINTAINING.md', 'CHANGELOG.md', 'DEPENDENCIES.md', 'AGENT-SETUP.md', 'manifest.json', 'package.json', 'config.example.json', 'install.ps1', 'onboard.ps1', 'check.ps1', 'build.ps1')
   foreach ($f in $rootFiles) {
     $src = Join-Path $pkg $f
     if (-not (Test-Path -LiteralPath $src)) { throw ("缺少包根文件: {0}" -f $f) }
@@ -179,20 +179,20 @@ try {
       if (Test-Path -LiteralPath $tgzPath) {
         Write-Output ("TGZ {0} bytes={1}" -f $tgzPath, (Get-Item -LiteralPath $tgzPath).Length)
 
-        # 同时产出朋友测试精简包（tgz + AGENT-SETUP.md）
+        # 同时产出 npm 安装分发包（tgz + AGENT-SETUP.md）
         $agentDoc = Join-Path $pkg 'AGENT-SETUP.md'
         if (Test-Path -LiteralPath $agentDoc) {
-          $friendStage = Join-Path ([System.IO.Path]::GetTempPath()) ('fvtt-friend-build-' + [guid]::NewGuid().ToString('N'))
-          $friendZipPath = Join-Path $zipDir ("fvtt-assistant-friend-v{0}.zip" -f $version)
+          $npmStage = Join-Path ([System.IO.Path]::GetTempPath()) ('fvtt-npm-build-' + [guid]::NewGuid().ToString('N'))
+          $npmZipPath = Join-Path $zipDir ("fvtt-assistant-npm-v{0}.zip" -f $version)
           try {
-            New-Item -ItemType Directory -Force -Path $friendStage | Out-Null
-            Copy-Item -LiteralPath $tgzPath -Destination (Join-Path $friendStage (Split-Path -Leaf $tgzPath)) -Force
-            Copy-Item -LiteralPath $agentDoc -Destination (Join-Path $friendStage 'AGENT-SETUP.md') -Force
-            if (Test-Path -LiteralPath $friendZipPath) { Remove-Item -LiteralPath $friendZipPath -Force }
-            [System.IO.Compression.ZipFile]::CreateFromDirectory($friendStage, $friendZipPath, [System.IO.Compression.CompressionLevel]::Optimal, $false)
-            Write-Output ("FRIEND-ZIP {0} bytes={1}" -f $friendZipPath, (Get-Item -LiteralPath $friendZipPath).Length)
+            New-Item -ItemType Directory -Force -Path $npmStage | Out-Null
+            Copy-Item -LiteralPath $tgzPath -Destination (Join-Path $npmStage (Split-Path -Leaf $tgzPath)) -Force
+            Copy-Item -LiteralPath $agentDoc -Destination (Join-Path $npmStage 'AGENT-SETUP.md') -Force
+            if (Test-Path -LiteralPath $npmZipPath) { Remove-Item -LiteralPath $npmZipPath -Force }
+            [System.IO.Compression.ZipFile]::CreateFromDirectory($npmStage, $npmZipPath, [System.IO.Compression.CompressionLevel]::Optimal, $false)
+            Write-Output ("NPM-ZIP {0} bytes={1}" -f $npmZipPath, (Get-Item -LiteralPath $npmZipPath).Length)
           } finally {
-            Remove-Item -LiteralPath $friendStage -Recurse -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $npmStage -Recurse -Force -ErrorAction SilentlyContinue
           }
         }
       }
