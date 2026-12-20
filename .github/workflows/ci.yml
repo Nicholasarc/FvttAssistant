@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  offline-regression:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Install devDependencies (typecheck only)
+        run: npm install --no-audit --no-fund
+
+      - name: TypeScript static typecheck
+        run: npm run typecheck
+
+      - name: Run full offline regression suite
+        run: npm test

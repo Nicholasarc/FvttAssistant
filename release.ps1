@@ -1,24 +1,24 @@
 ﻿<#
-  发布新版本（在仓库根运行，如 D:\FvttAssistant）：
+  发布新版本（在仓库根运行）：
     1) 读 manifest.json 的 version，要求当前分支 main、README 里已有 v<version> 的版本记录、该 tag 尚未发布
-    2) 跑离线回归 tests\pl-mode-selftest\run-tests.ps1（-SkipTests 可跳）
-    3) 跑 build.ps1（仓库模式）生成 release\fvtt-assistant-v<version>.zip
-    4) git add -A → 有改动则 commit "Release v<version>" → 打 annotated tag v<version>
+    2) 跑 `tsc --noEmit` 与全套离线回归（含 pl-cli / assist / dm-cli / extended-cli / native-combat / session / run-tests.ps1，-SkipTests 可跳）
+    3) 跑 build.ps1（仓库模式）生成 release\fvtt-assistant-v<version>.zip 与 .tgz
+    4) 检查无意外未跟踪文件（或传 -AllowUntracked），暂存已跟踪改动 → commit "Release v<version>" → 打 annotated tag v<version>
     5) git push origin main + tag（-NoPush 可跳）
-    6) 用 install.ps1 把 skills\fvtt-* 安装到运行环境（默认 D:\DND\5E\.agents\skills）并校验哈希一致
-       —— 这一步是“发布新版本时自动更新 DND 目录下 skill”的唯一时机；skill 使用期间只读取已安装副本，不做任何复制
+    6) 若传入 -InstallSkillsDir 或设置了环境变量 FVTT_INSTALL_SKILLS_DIR，则用 install.ps1 同步到目标运行环境并校验哈希一致
   用法:
-    pwsh -File release.ps1                       # 正式发布：测试→打包→提交/tag/推送→安装到 DND 运行环境
-    pwsh -File release.ps1 -DryRun               # 只打印状态与计划，不写入
-    pwsh -File release.ps1 -SkipTests -NoPush    # 本地发版/调试（仍然 build + install）
-    pwsh -File release.ps1 -InstallSkillsDir D:\some\workspace\.agents\skills
-  发布前：改好 skills\ 与文档；在 README「版本」写 v<version>；改 manifest.json 的 version（built 可选）。
+    pwsh -File release.ps1                                                       # 正式发布（不自动同步本机 skills 目录）
+    pwsh -File release.ps1 -InstallSkillsDir D:\some\workspace\.agents\skills    # 发布并同步到指定运行环境
+    pwsh -File release.ps1 -DryRun                                               # 只打印状态与计划，不写入
+    pwsh -File release.ps1 -SkipTests -NoPush                                    # 本地发版/调试
+  发布前：改好 skills\ 与文档；在 README「版本」写 v<version>；改 manifest.json / package.json / cli\package.json 的 version。
 #>
 param(
-  [string]$InstallSkillsDir = 'D:\DND\5E\.agents\skills',
+  [string]$InstallSkillsDir = $env:FVTT_INSTALL_SKILLS_DIR,
   [switch]$LinkCli,
   [switch]$SkipTests,
   [switch]$NoPush,
+  [switch]$AllowUntracked,
   [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'
@@ -39,31 +39,32 @@ $tagExists = (& git -C $repo tag -l $tag | Out-String).Trim()
 if ($tagExists) { throw ("tag {0} 已存在（版本 {1} 已发布过）；请先升级 manifest.json 的 version 并在 README 写新版本记录。" -f $tag, $version) }
 $readme = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $repo 'README.md')
 if ($readme -notmatch [regex]::Escape($tag)) { throw ("README.md 的「版本」里还没有 {0}；请先写版本历史再发布。" -f $tag) }
-foreach ($req in @('skills\fvtt-onboarding\SKILL.md', 'skills\fvtt-dm\SKILL.md', 'skills\fvtt-pl\SKILL.md', 'skills\fvtt-actor\SKILL.md', 'cli\bin\fvtt-pl.ts', 'cli\bin\fvtt-dm.ts', 'cli\bin\fvtt.ts', 'tests\pl-mode-selftest\pl-cli.test.ts', 'tests\dm-cli-selftest\dm-cli.test.ts', 'tests\cli-extended-selftest\extended-cli.test.ts', 'tests\native-combat-selftest\native-combat.test.ts', 'tests\dm-session-selftest\run-tests.ps1', 'tests\dm-session-selftest\session.test.cjs', 'build.ps1', 'install.ps1')) {
+foreach ($req in @('skills\fvtt-onboarding\SKILL.md', 'skills\fvtt-dm\SKILL.md', 'skills\fvtt-pl\SKILL.md', 'skills\fvtt-actor\SKILL.md', 'cli\bin\fvtt-pl.ts', 'cli\bin\fvtt-dm.ts', 'cli\bin\fvtt.ts', 'tests\pl-mode-selftest\pl-cli.test.ts', 'tests\pl-mode-selftest\assist.test.ts', 'tests\dm-cli-selftest\dm-cli.test.ts', 'tests\cli-extended-selftest\extended-cli.test.ts', 'tests\native-combat-selftest\native-combat.test.ts', 'tests\dm-session-selftest\run-tests.ps1', 'tests\dm-session-selftest\session.test.cjs', 'build.ps1', 'install.ps1')) {
   if (-not (Test-Path -LiteralPath (Join-Path $repo $req))) { throw ("仓库缺少 {0}" -f $req) }
 }
 
 Write-Output ("RELEASE version={0} tag={1} repo={2}" -f $version, $tag, $repo)
 if ($DryRun) {
-  Write-Output ("DRYRUN branch={0} dirty={1} would: tests -> build -> git commit({2}) -> tag {3} -> push main+tag -> install to {4}" -f $branch, [bool]$dirty, $(if ($dirty) { 'dirty changes' } else { 'no-change' }), $tag, $InstallSkillsDir)
+  $installLabel = if ($InstallSkillsDir) { $InstallSkillsDir } else { '(skip: no -InstallSkillsDir / FVTT_INSTALL_SKILLS_DIR)' }
+  Write-Output ("DRYRUN branch={0} dirty={1} would: typecheck -> tests -> build -> git commit({2}) -> tag {3} -> push main+tag -> install to {4}" -f $branch, [bool]$dirty, $(if ($dirty) { 'dirty changes' } else { 'no-change' }), $tag, $installLabel)
   exit 0
 }
 
-# 1) 回归测试（PL CLI + DM CLI + Extended CLI + DM session Node + 全仓库语法检查）
+# 1) 静态类型检查 + 全量回归测试（含 assist.test.ts + emit-dist 冒烟 + 文档/术语表守卫）
 if ($SkipTests) { Write-Output 'SKIP tests' }
 else {
-  & node (Join-Path $repo 'tests\pl-mode-selftest\pl-cli.test.ts')
-  if ($LASTEXITCODE -ne 0) { throw ("PL 薄 CLI 离线回归失败（exit {0}）；发布中止。" -f $LASTEXITCODE) }
-  & node (Join-Path $repo 'tests\dm-cli-selftest\dm-cli.test.ts')
-  if ($LASTEXITCODE -ne 0) { throw ("DM 薄 CLI 离线回归失败（exit {0}）；发布中止。" -f $LASTEXITCODE) }
-  & node (Join-Path $repo 'tests\cli-extended-selftest\extended-cli.test.ts')
-  if ($LASTEXITCODE -ne 0) { throw ("扩展 CLI 离线回归失败（exit {0}）；发布中止。" -f $LASTEXITCODE) }
-  & node (Join-Path $repo 'tests\native-combat-selftest\native-combat.test.ts')
-  if ($LASTEXITCODE -ne 0) { throw ("原生战斗引擎离线回归失败（exit {0}）；发布中止。" -f $LASTEXITCODE) }
-  & node (Join-Path $repo 'tests\dm-session-selftest\session.test.cjs')
-  if ($LASTEXITCODE -ne 0) { throw ("DM session Node 回归失败（exit {0}）；发布中止。" -f $LASTEXITCODE) }
-  & $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'tests\dm-session-selftest\run-tests.ps1')
-  if ($LASTEXITCODE -ne 0) { throw ("全仓库 PS1/JS/CLI 语法回归失败（exit {0}）；发布中止。" -f $LASTEXITCODE) }
+  $localTsc = Join-Path $repo 'node_modules\.bin\tsc.cmd'
+  if (Test-Path -LiteralPath $localTsc) {
+    & $localTsc -p (Join-Path $repo 'cli\tsconfig.json') --noEmit
+    if ($LASTEXITCODE -ne 0) { throw ("TypeScript 类型检查失败（exit {0}）；发布中止。" -f $LASTEXITCODE) }
+  } elseif (Get-Command tsc -ErrorAction SilentlyContinue) {
+    & tsc -p (Join-Path $repo 'cli\tsconfig.json') --noEmit
+    if ($LASTEXITCODE -ne 0) { throw ("TypeScript 类型检查失败（exit {0}）；发布中止。" -f $LASTEXITCODE) }
+  } else {
+    Write-Warning '未检测到本机 tsc（可先运行 npm install 安装根目录开发依赖以启用 tsc --noEmit 门禁）。'
+  }
+  & node (Join-Path $repo 'cli\scripts\run-tests.mjs')
+  if ($LASTEXITCODE -ne 0) { throw ("离线回归套件失败（exit {0}）；发布中止。" -f $LASTEXITCODE) }
   Write-Output 'TESTS OK'
 }
 
@@ -74,10 +75,18 @@ $zip = Join-Path $repo ("release\fvtt-assistant-v{0}.zip" -f $version)
 if (-not (Test-Path -LiteralPath $zip)) { throw ("缺少构建产物: {0}" -f $zip) }
 Write-Output ("BUILT {0}" -f $zip)
 
-# 3) 提交 + 打 tag
-& git -C $repo add -A
+# 3) 提交 + 打 tag（默认拒绝意外未跟踪文件，避免 git add -A 误提交临时文件）
+$untracked = @(& git -C $repo ls-files --others --exclude-standard)
+if ($untracked.Count -gt 0 -and -not $AllowUntracked) {
+  throw ("工作区存在未跟踪文件，已阻止自动暂存（请先手动 git add / 清理，或传 -AllowUntracked）：`n  " + ($untracked -join "`n  "))
+}
+if ($AllowUntracked) {
+  & git -C $repo add -A
+} else {
+  & git -C $repo add -u
+}
 if ($LASTEXITCODE -ne 0) { throw 'git add 失败。' }
-$staged = (& git -C $repo status --porcelain | Out-String).Trim()
+$staged = (& git -C $repo diff --cached --name-only | Out-String).Trim()
 if ($staged) {
   & git -C $repo commit -q -m ("Release {0}" -f $tag)
   if ($LASTEXITCODE -ne 0) { throw 'git commit 失败。' }
@@ -97,7 +106,11 @@ else {
   Write-Output ("PUSHED main + {0}" -f $tag)
 }
 
-# 5) 安装到运行环境（DND 目录下的 skill 只在这里被更新）
+# 5) 可选：安装到指定运行环境（仅在传入 -InstallSkillsDir 或设置 FVTT_INSTALL_SKILLS_DIR 时执行）
+if (-not $InstallSkillsDir) {
+  Write-Output ("RELEASE OK {0} | local install skipped (pass -InstallSkillsDir or set FVTT_INSTALL_SKILLS_DIR to sync)" -f $tag)
+  exit 0
+}
 if (-not (Test-Path -LiteralPath $InstallSkillsDir)) { New-Item -ItemType Directory -Force -Path $InstallSkillsDir | Out-Null }
 $installArgs = @('-SkillsDir', $InstallSkillsDir, '-SkipConfig', '-CleanObsolete')
 if ($LinkCli) { $installArgs += '-LinkCli' }
@@ -121,7 +134,7 @@ foreach ($d in Get-ChildItem -LiteralPath $srcRoot -Directory -Filter 'fvtt-*') 
   if (-not $skillDiff) { foreach ($k in $b.Keys) { if (-not $a.ContainsKey($k)) { $skillDiff = $true; break } } }
   if ($skillDiff) { $diff++; Write-Output ("DIFF installed: {0}" -f $d.Name) }
 }
-# 同时校验 cli\ 安装副本哈希一致（LinkCli 模式直接指向仓库源码，跳过副本校验）
+# 同时校验 cli\ 安装副本哈希一致（LinkCli 模式直接指向仓库源码，跳过副本校验；忽略 .install-meta.json）
 if (-not $LinkCli) {
   $cliSrcDir = Join-Path $repo 'cli'
   $cliDstDir = [System.IO.Path]::GetFullPath((Join-Path $InstallSkillsDir '..\fvtt-cli'))
@@ -130,7 +143,7 @@ if (-not $LinkCli) {
     $ca = @{}
     foreach ($f in Get-ChildItem -LiteralPath $cliSrcDir -Recurse -File) { $ca[$f.FullName.Substring($cliSrcDir.Length + 1)] = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash }
     $cb = @{}
-    foreach ($f in Get-ChildItem -LiteralPath $cliDstDir -Recurse -File) { $cb[$f.FullName.Substring($cliDstDir.Length + 1)] = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash }
+    foreach ($f in Get-ChildItem -LiteralPath $cliDstDir -Recurse -File | Where-Object { $_.Name -ne '.install-meta.json' }) { $cb[$f.FullName.Substring($cliDstDir.Length + 1)] = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash }
     $cliDiff = $false
     foreach ($k in $ca.Keys) { if (-not $cb.ContainsKey($k) -or $cb[$k] -ne $ca[$k]) { $cliDiff = $true; break } }
     if (-not $cliDiff) { foreach ($k in $cb.Keys) { if (-not $ca.ContainsKey($k)) { $cliDiff = $true; break } } }

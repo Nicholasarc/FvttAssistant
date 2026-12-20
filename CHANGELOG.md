@@ -7,17 +7,40 @@
 ## [Unreleased]
 
 ### 当前进度
-- v1.1.1 已发布（新增顶层设计哲学 [PHILOSOPHY.md](PHILOSOPHY.md)；PL `bind` 画像改为按 D&D 2024 官方动作经济分类并独立展示可用法术、剔除无环位高环法术，并在 `fvtt-pl` 明确「先看画像目录，按需查单条详情」的软约定）；待在真实非 GM 玩家窗口（9334）完成 PL 战斗与 `assist` 面板/Midi-QOL 信号真机复核。
+- v1.2.0 已发布（完成工程评审全量缺陷整改、PL 自卡维护与可见 Item 合集导入放开、以及 `9334` 非 GM 玩家真机复核）。
 
 ### 已知问题 / 待改进
-1. **PL 原生战斗引擎待非 GM 玩家端真机补测**：PL 侧 `combat-lib.js` / `turn-context.js` / `battle-context.js` / `execute-action.js` 与 DM 侧共享同一套核心执行器，且已通过 71 项离线原生 CDP 回归（`pl-cli.test.ts` 53 + `native-combat.test.ts` 18）；尚未在独立非 GM 玩家窗口（9334）跑一次真机 PL 攻击/升环/倒计时反应复核。
-2. **宿主 Job Object 会回收 detached 弹窗子进程**：部分 Agent 宿主在 `watch` 退出时会杀死进程树，导致 `notify.ts` 的 `detached` `powershell.exe` 来不及启动。
+1. **PL 战斗内实弹复核待下次实战补测**：`9334` 独立非 GM 玩家窗口已完成 `fvtt check`、防超游脱敏、自卡编辑/合集导入、`bind` 画像与 `assist` 面板真机验证；待玩家棋子入战并轮到回合时补跑一次 `recommend` → `execute --confirm` 实弹闭环。
+2. **宿主 Job Object 会回收 detached 子进程**：部分 Agent 宿主在终端退出时会杀死进程树，导致 `notify.ts` 的 `detached` 弹窗或非后台常驻拉起的调试 Chrome 被回收。
 3. **`cast-prompt` 弹窗可能开在后台 Chrome 窗口**：已加 `bringToFront()` + `window.focus()` + 同名去重，但如果 Chrome 本身在系统后台，Windows 仍可能只闪烁任务栏而不强制抢焦点。
 4. **Windows PowerShell 调 `fvtt*.cmd --json` 会被 `cmd.exe` 剥离双引号**：推荐 Windows 下始终使用 `--file <path>`。
 5. **待补自动化测试**：`cast-prompt` 与 `notify-win.ps1` 交互按钮目前靠真机实测，尚未加入离线回归 harness。
 
 ### 下一步待办
-- [ ] 在独立 PL 非 GM Chrome（9334）跑一次 `fvtt-pl status --actions` / `recommend` / `execute --confirm` 真机复核。
+- [ ] 待非 GM 玩家棋子入战轮到回合时，在 `9334` 窗口补跑一次 `fvtt-pl status --actions` → `recommend` → `execute --confirm` 实弹复核。
+
+---
+
+## [v1.2.0] - 2026-12-20
+
+### 核心变更（工程质量全面加固 + PL 自卡自动化维护与合集导入 + 非 HTTPS `assist` 线上 Bug 修复）
+1. **PL 模式本人角色卡编辑与合集导入放开（对齐 [PHILOSOPHY.md](PHILOSOPHY.md)）**：
+   - 保持防超游读遮罩、非 GM 账号校验、`debug-eval` 禁用、`fvtt-dm` 与世界级 `create`/`set-token` 隔离不变；
+   - 放开玩家对自己拥有（`isOwner`）角色卡的数值/法术位/法术准备编辑（[cli/src/pl/guards.ts](cli/src/pl/guards.ts)、[cli/src/pl/actor.ts](cli/src/pl/actor.ts)、[cli/src/pl/browser/actor.js](cli/src/pl/browser/actor.js)）与完整内嵌物品 CRUD（`fvtt actor item packs/list/show/backup/copy/create/update/delete`，仅允许玩家可见 `Item` 合集，硬拒隐藏合集、非 Item 合集、非拥有卡及 `ownership`/`permission`/`_id`/`folder`/`_stats`/`__proto__` 等受保护路径，默认预演 DIFF、删前自动备份并落回执）。
+2. **修复运行时 Bug & 补齐 `tsc --noEmit` 静态类型检查门禁**：
+   - 修复 [cli/src/dm/watch.ts](cli/src/dm/watch.ts) 3 处 `sendDesktopPopup` 漏传 `kind`/`tag` 导致的 `--popup` 静默崩溃，并在 [cli/src/core/notify.ts](cli/src/core/notify.ts) 增加防御兜底；补齐 [cli/src/dm/snippets.ts](cli/src/dm/snippets.ts) `DmSnippetName` 遗漏的 `'dialog'`；
+   - 修复非 HTTPS（如局域网/IP `http://<ip>:30000`）环境下 [cli/src/pl/browser/assist.js](cli/src/pl/browser/assist.js) 调用 `crypto.randomUUID()` 抛 `TypeError` 被误报为 `gap: connection` 的真机 Bug（降级 `crypto.getRandomValues`，并将 `TypeError/ReferenceError/SyntaxError` 加入 `FATAL_ASSIST_ERROR_RE`）；
+   - 抽离单源法术准备规则 [cli/src/core/browser/spell-rules.js](cli/src/core/browser/spell-rules.js)，修复 `assist.js` 对 dnd5e 5.x 数值枚举 `system.prepared === 0` 误判为可用的 Bug，并移除硬编码职业特性正则改为通用有限次数资源展示；
+   - 保持发布包 `"dependencies": {}` 与 `cli/` 零 `node_modules`，在根目录接入 `npm run typecheck`、`npm test`（[cli/scripts/run-tests.mjs](cli/scripts/run-tests.mjs) 自动发现全套测试含 `assist.test.ts` 与 `dist/` 冒烟）和 GitHub Actions CI（[.github/workflows/ci.yml](.github/workflows/ci.yml)）。
+3. **安全边界与配置加固**：
+   - [cli/src/core/config.ts](cli/src/core/config.ts) 抽离 Fail-Closed `parseFvttMode`（未知 mode 直接抛 `CONFIG_INVALID_MODE` 严禁降级为 `gm`）；支持 `dmCdpPort` / `plCdpPort` 及 `fvtt mode dm|pl` 自动联动切换默认端口 `9333` ↔ `9334`；收敛 `findConfigPath` 不再向 `THIS_DIR` 越界回退；
+   - [cli/src/dm/browser/deputy-lib.js](cli/src/dm/browser/deputy-lib.js) 停止向全员广播的 `Combat.flags.world.deputyLedger` 写入 DM 账本，改由本地 `<ledgerDir>/<battleId>/ledger.json` 作为唯一持久化真相（`ledger journal` 显式设 `ownership: { default: 0 }`）；[cli/src/dm/browser/runner-helpers.js](cli/src/dm/browser/runner-helpers.js) `disengage` 对隐藏棋子仅密语 GM。
+4. **消除双写、全面清理过期文档与发版流水线加固**：
+   - 新增单源 [cli/src/core/version.ts](cli/src/core/version.ts)；`build.ps1` 与 `run-tests.ps1` 增加 `glossary.json` 哈希一致与 21 份文档废弃词防腐守卫；
+   - 以 [skills/fvtt-onboarding/references/cdp-local.md](skills/fvtt-onboarding/references/cdp-local.md) 替换过期的 `arcanedesk-local.md`，同步清理 [ONBOARDING.md](ONBOARDING.md)、[PL-MODE.md](PL-MODE.md)、[DEPENDENCIES.md](DEPENDENCIES.md)、[AGENT-SETUP.md](AGENT-SETUP.md)、[MAINTAINING.md](MAINTAINING.md) 及 `skills/*/references/`；
+   - [cli/scripts/emit-dist.mjs](cli/scripts/emit-dist.mjs) 升级为词法感知重写器；[install.ps1](install.ps1) + [cli/src/core/onboard.ts](cli/src/core/onboard.ts) 通过 `.install-meta.json` 解除目录名假设；[release.ps1](release.ps1) 解耦个人路径为可选 `-InstallSkillsDir` / `FVTT_INSTALL_SKILLS_DIR` 并默认拦截未跟踪文件。
+5. **真机实测（`127.0.0.1:9334`，Foundry `13.351` / dnd5e `5.3.3` / MidiQOL `13.0.63`）**：
+   - 非 GM 账号 `Player2` / `TESTER`（5 级龙脉术士）全流程实测通过：`fvtt check`（0 WARN/FAIL）、防超游 7 棋子 `hp=hidden ac=hidden`、纯 PL 模式清临时 HP/复位法术位/准备已有 6 法术/从 `dnd5e.spells24` 导入 9 个 2024 龙脉法术、`bind refresh` 23 法术画像、`assist` 非 HTTPS 页内面板零断线缺口。
 
 ---
 

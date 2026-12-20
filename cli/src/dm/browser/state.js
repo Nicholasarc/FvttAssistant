@@ -128,7 +128,10 @@ if (brief) {
     if (!concentration && Array.from(activeActor.statuses || []).includes('concentrating')) {
       concentration = 'concentrating';
     }
-    const ledger = c.getFlag?.('world', 'deputyLedger');
+    const hasLocalLedgers = arg && typeof arg.__localLedgers === 'object' && arg.__localLedgers !== null;
+    const ledger = hasLocalLedgers
+      ? (arg.__localLedgers[c.id] ?? c.getFlag?.('world', 'deputyLedger'))
+      : (globalThis.__fvttDeputyLedgers?.[c.id] ?? c.getFlag?.('world', 'deputyLedger'));
     const le = ledger?.combatants?.[actorId];
     const sameTurn = le && le.state?.turnKey === `${c.round ?? 1}:${c.turn ?? 0}`;
     const economy = le && le.max && le.state

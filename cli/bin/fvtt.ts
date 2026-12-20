@@ -4,11 +4,12 @@ import { runCheckCommand } from '../src/core/check.ts';
 import { runLaunchCommand } from '../src/core/launch.ts';
 import { runModeCommand } from '../src/core/mode.ts';
 import { runOnboardCommand } from '../src/core/onboard.ts';
+import { CLI_VERSION } from '../src/core/version.ts';
 import { runDmCli } from '../src/dm/index.ts';
 import { runPlCli } from '../src/pl/index.ts';
 import { runTranslateCommand } from '../src/translate/index.ts';
 
-const VERSION = '1.1.1';
+const VERSION = CLI_VERSION;
 
 function printRootHelp(): void {
   console.log(

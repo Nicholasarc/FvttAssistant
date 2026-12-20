@@ -39,12 +39,23 @@ if (op === 'disengage') {
   const round = game.combat?.round ?? null;
   const turn = game.combat?.turn ?? null;
   await actor.setFlag('world', 'deputyDisengage', { round, turn });
-  await ChatMessage.create({
+  const isHidden = Boolean(t.hidden ?? t.document?.hidden);
+  const escHtml = (s) => String(s ?? '').replace(/[&<>]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]));
+  const label = escHtml(arg.label ? String(arg.label) : '撤离（Disengage）');
+  const msgData = {
     speaker: { alias: t.name || 'Combatant' },
-    content: '<p><strong>灵巧脱逃</strong>：附赠动作撤离（Disengage）。本回合移动不引发借机攻击。</p>',
-    flags: { world: { deputyDisengage: true, tokenId: id } }
-  });
-  return { ok: true, flag: 'disengaged' };
+    content: `<p><strong>${label}</strong>：本回合移动不引发借机攻击。</p>`,
+    flags: { world: { deputyDisengage: true, tokenId: id, hidden: isHidden } }
+  };
+  if (isHidden) {
+    const gmRecipients =
+      typeof ChatMessage?.getWhisperRecipients === 'function'
+        ? ChatMessage.getWhisperRecipients('GM').map((u) => (typeof u === 'string' ? u : u?.id)).filter(Boolean)
+        : (game.users?.contents ?? game.users ?? []).filter((u) => u?.isGM).map((u) => u.id).filter(Boolean);
+    msgData.whisper = gmRecipients.length ? gmRecipients : [game.user?.id].filter(Boolean);
+  }
+  await ChatMessage.create(msgData);
+  return { ok: true, flag: 'disengaged', hidden: isHidden, whispered: Boolean(msgData.whisper) };
 }
 
 if (op === 'post') {

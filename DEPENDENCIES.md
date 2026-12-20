@@ -20,7 +20,7 @@ v1.0.0 完成了原生战斗引擎（`cli/src/core/native-combat.ts` + `cli/src/
 ## B. 5E 不全书搜索服务（可选）
 
 仓库：https://github.com/DND5eChm/5echmweb_search
-用途：给 `fvtt-deputy-dm/scripts/fvtt-rules-lookup.ps1`（规则原文速查）和 `fvtt-actor-translate/scripts/lookup-term.ps1`（中文译名）提供本地 HTTP 检索，默认 `http://127.0.0.1:13000`；人物卡翻译的本地查名脚本（`lookup-name.js` 等）直接读 `data.js`（环境变量 `DATA_JS` 或 `FIVE_E_DATA`）。
+用途：给 `fvtt-dm rules`（规则原文速查）和 `fvtt translate`（人物卡离线汉化术语查名）提供本地 HTTP 检索，默认 `http://127.0.0.1:13000`；`fvtt translate lookup` / `fvtt-dm rules --local` 也可直接读取本地 `data.js`（环境变量 `DATA_JS` 或 `FIVE_E_DATA`）。
 
 ### B1. 准备
 
@@ -53,7 +53,7 @@ npm start
 | `GITHUB_TOKEN` | 可选；避免 GitHub API 匿名限流 |
 | `DATA_UPDATE_INTERVAL_MS` | 自动检查索引更新的周期，默认 6 小时 |
 | `FVTT_RULES_URL` | **本技能包的客户端变量**（不是仓库的）：脚本查询的服务地址；默认 `http://127.0.0.1:13000` |
-| `DATA_JS`（或 `FIVE_E_DATA`） | **本技能包的客户端变量**：`fvtt-actor-translate` 本地查名用的 `data.js` 路径 |
+| `DATA_JS`（或 `FIVE_E_DATA`） | **本技能包的客户端变量**：`fvtt translate` / `fvtt-dm rules --local` 本地离线查名用的 `data.js` 路径 |
 
 > 仓库 README 里的 GitHub Webhook 是给公网自动更新用的，本机个人使用**不需要**配置；不要把本地服务直接暴露公网。
 
@@ -63,16 +63,16 @@ npm start
 # 1) 服务本身：应返回 total / results（有“掩护”相关条目）
 Invoke-RestMethod "http://127.0.0.1:13000/api/search?keyword=%E6%8E%A9%E6%8A%A4&pageSize=1" | ConvertTo-Json -Depth 4
 
-# 2) 用本包的技能脚本查（先用 onboard 装好技能；<工作区> 换成你的目录）
-pwsh -File <工作区>\.agents\skills\fvtt-deputy-dm\scripts\fvtt-rules-lookup.ps1 -Keyword "掩护" -Max 3
+# 2) 用本包的 CLI 查规则原文
+fvtt-dm rules --keyword "掩护" --max 3
 
-# 3) 人物卡翻译的本地查名（可选）
+# 3) 人物卡离线查名（可选）
 $env:DATA_JS = "D:\tools\5echmweb_search\data.js"
-node <工作区>\.agents\skills\fvtt-actor-translate\scripts\lookup-name.js --brief "Aura of Protection"
+fvtt translate lookup --brief "Aura of Protection"
 ```
 
 - 想长期改地址：把 `FVTT_RULES_URL` 写进系统/用户环境变量；会话内临时改：`$env:FVTT_RULES_URL='http://127.0.0.1:13001'`。
-- `check.ps1` / `fvtt-check.ps1` 体检时会顺带探测不全书服务是否可用（只提示，不计失败）。
+- `fvtt check`（或 `check.ps1`）体检时会顺带探测不全书服务是否可用（只提示，不计失败）。
 
 ### B5. 排障
 
@@ -88,6 +88,6 @@ node <工作区>\.agents\skills\fvtt-actor-translate\scripts\lookup-name.js --br
 
 | 组件 | 何时需要 | 装法 |
 |---|---|---|
-| Python 3 + Pillow | `fvtt-actor-create` 裁 token 头像 | `pip install pillow`；验证 `python -c "import PIL; print(PIL.__version__)"` |
+| Python 3 + Pillow | `fvtt actor make-token` 裁 token 头像 / `fvtt-dm scene grid-preview` | `pip install pillow`；验证 `python -c "import PIL; print(PIL.__version__)"` |
 | Foundry 侧模块（世界内装） | midi-qol 13.x → 战斗/副 DM；Plutonium → 布怪/导入；DAE、ActiveAuras、times-up、auraeffects → 高级 effect/光环/到期；Babele → 中文化诊断 | 由 GM 在 Foundry 的模块管理里安装/启用（版本敏感，装后跑 `check.ps1`） |
 | 5E 不全书（本包外第三方） | 规则原文/译名 / 人物卡翻译 | 见上面 B |

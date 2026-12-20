@@ -131,7 +131,7 @@ const TRACKED_ROW_KEYS: Array<keyof AssistRowSnapshot> = [
   'y'
 ];
 
-const FATAL_ASSIST_ERROR_RE = /PL_REQUIRES_NON_GM|PL_IDENTITY_CHANGED|PL_ALREADY_RUNNING/;
+const FATAL_ASSIST_ERROR_RE = /PL_REQUIRES_NON_GM|PL_IDENTITY_CHANGED|PL_ALREADY_RUNNING|TypeError|ReferenceError|SyntaxError/;
 
 /**
  * Resolve actor names or IDs against the current user's owned actor roster.

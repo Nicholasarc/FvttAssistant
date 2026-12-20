@@ -13,8 +13,8 @@ description: FVTT Assistant 公用角色卡域（DM & PL 通用，按 mode 自�
 | 能力 | DM 模式（`mode=gm` + GM 账号） | PL 模式（`mode=pl` + 非 GM 账号） |
 |---|---|---|
 | `fvtt actor list / show` | 全世界角色目录、异常标记、精简战力卡 | 仅限自己 `isOwner === true` 的角色卡 |
-| `fvtt actor set` | 修改角色/物品字段（默认预演，加 `--apply` 写入并回读） | **仅允许叙事白名单**（传记/外貌/性格/物品描述），硬拒一切数值与机制字段 |
-| `fvtt actor item` | 完整内嵌物品 CRUD（`list / show / backup / copy / create / update / delete`） | 仅允许 `list / show` 自己角色卡物品与改物品描述（`copy / create / delete` 硬拒 `PL_MODE_BLOCKED`） |
+| `fvtt actor set` | 修改角色/物品字段（默认预演，加 `--apply` 写入并回读） | 允许维护**自己拥有（`isOwner`）**角色卡的数值/法术准备/叙事字段（默认预演 DIFF，确认后 `--apply` 写入回读落回执；硬拒 `ownership`/`permission`/`_id`/`folder`/`_stats` 等权限与系统路径） |
+| `fvtt actor item` | 完整内嵌物品 CRUD（`packs / list / show / backup / copy / create / update / delete`） | 允许在**自己拥有（`isOwner`）**角色卡上完整管理法术/特性/装备并从玩家可见 `Item` 合集导入（删前自动备份、落回执；硬拒非拥有卡与隐藏/非 Item 合集） |
 | `fvtt actor make-token` | 离线裁切 512×512 圆环头像 PNG（依赖 Python Pillow） | 完全可用（纯本地） |
 | `fvtt translate` | 离线 `fvtt-Actor-*.json` 汉化与校验 | 完全可用（纯本地） |
 | `fvtt actor create / set-token` | 原生 CDP 建卡与上传绑定头像 | 硬拒 `PL_MODE_BLOCKED`（GM 专属） |

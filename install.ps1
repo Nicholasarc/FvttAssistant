@@ -57,6 +57,8 @@ if (-not $SkipCli -and (Test-Path -LiteralPath $cliSrc)) {
       else { Remove-Item -LiteralPath $cliDst -Recurse -Force }
     }
     Copy-Item -LiteralPath $cliSrc -Destination $cliDst -Recurse -Force
+    $metaObj = @{ skillsDir = [System.IO.Path]::GetFullPath($SkillsDir) } | ConvertTo-Json -Compress
+    Set-Content -LiteralPath (Join-Path $cliDst '.install-meta.json') -Value $metaObj -Encoding utf8
     $cliRoot = $cliDst
     Write-Host ("installed cli -> {0}" -f $cliDst)
   } else {

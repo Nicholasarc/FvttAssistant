@@ -42,4 +42,4 @@ description: FVTT Assistant 统一入口：每次会话首问 DM/PL 身份并切
 - 战斗/副 DM/备团布场/Plutonium/Effect → 读 `fvtt-dm`
 - 玩家模式战斗监听/推荐/一键执行 → 读 `fvtt-pl`
 - 角色卡查看与编辑/物品 CRUD/做头像/建卡/人物卡汉化（DM & PL 通用）→ 读 `fvtt-actor`
-- 独立 Chrome 参数、配置字段、后台节流与排障细节 → 按需读 `references/arcanedesk-local.md`
+- 独立 Chrome 参数、配置字段、后台节流与排障细节 → 按需读 `references/cdp-local.md`

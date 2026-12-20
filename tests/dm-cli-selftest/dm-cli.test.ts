@@ -229,6 +229,7 @@ function writeConfig(mode = 'gm') {
 }
 
 function resetState(mutator?: (s: ReturnType<typeof buildInitialState>) => void) {
+  fs.rmSync(path.join(wsDir, '.fvtt-assistant', 'battles'), { recursive: true, force: true });
   const s = buildInitialState();
   if (mutator) mutator(s);
   fs.writeFileSync(statePath, JSON.stringify(s, null, 2), 'utf8');
@@ -636,6 +637,11 @@ try {
     assert.equal(init.code, 0);
     assert.match(init.stdout, /lair=0\/1/);
     assert.ok(fs.existsSync(path.join(wsDir, '.fvtt-assistant', 'battles', 'cmb-1', 'ledger.json')));
+    assert.equal(
+      cdpServer.readState().combats?.[0]?.flags?.world?.deputyLedger,
+      undefined,
+      'DM 账本严禁写入全员可见的 Combat.flags.world.deputyLedger'
+    );
 
     const sp1 = await runNode(FVTT_DM_BIN, ['ledger', 'spend', '--token', 'tok-gob1', '--kind', 'reaction', '--label', 'OA']);
     assert.equal(sp1.code, 0);

@@ -3,9 +3,9 @@
 ## 适用与基线
 
 - 适用于 **Actor 身上的内嵌 Item**：`feat`、`weapon`、`equipment`、`consumable`、`tool`、`loot`、`spell` 等，以及它们的 `system.activities` 和 midi-qol 附加字段。
-- 不负责：整本合集导入（`fvtt-plutonium-import`）、战斗代操（`fvtt-combat-dm`）、角色卡翻译（`fvtt-actor-translate`）、**整个 Actor 的创建 / 头像 token 制作**（用 `fvtt-actor-create`）。
+- 不负责：整本合集导入与战斗代操（见 `fvtt-dm`）、角色卡离线汉化（`fvtt translate`）、整个 Actor 的新建与头像制作（`fvtt actor create` / `make-token` / `set-token`，见 `fvtt-actor/SKILL.md`）。
 - 2026-12-19 实测版本：Foundry `13.351` / dnd5e `5.3.3` / midi-qol `13.0.63` / DAE `13.0.28`。换版本先重读 schema/源码；midi-qol 字段可能随版本变。
-- 前置：连接规则见 `fvtt-arcanedesk-local`、`arcane-cli-shared`；字段陷阱见 `fvtt-dnd5e-data-model`。CLI 连接参数来自项目根 `.fvtt-assistant.json`（cdpPort / profile / targetUrl）；`debug-eval` 需 `ARCANE_FVTT_DEBUG_EVAL=1` 与 `ARCANE_FVTT_ORIGIN=<origin>`。
+- 前置：连接与安全规则见 `fvtt-onboarding/references/cdp-local.md`；字段陷阱见 `references/dnd5e-data-model.md`。CLI 连接参数来自项目根 `.fvtt-assistant.json`（`cdpPort` / `targetUrl` / `mode`），全部原生直连 CDP。
 
 **安全规则**
 
@@ -66,7 +66,7 @@ const [created] = await actor.createEmbeddedDocuments("Item", [data]);
     system: { description: { value: "<p>...</p>" } }
   }]);
   ```
-- 带动作的 feat / 自定义能力：用同版本一样本的活动做模板（克隆整个 `data` 再改 `name`、`description`、`system.activities` 里对应字段），不要从空白手写 activity。需要更多操作经验时看 `fvtt-dnd5e-data-model` §3。
+- 带动作的 feat / 自定义能力：用同版本一样本的活动做模板（克隆整个 `data` 再改 `name`、`description`、`system.activities` 里对应字段），不要从空白手写 activity。需要更多操作经验时看 `references/dnd5e-data-model.md` §3。
 - 不建议把已有 Item 的 `type` 改成另一种（schema 不同）；当作新建处理。
 
 ### 自检
@@ -213,7 +213,7 @@ const fresh = item.system.activities.get(activityId).toObject().midiProperties; 
 3. 带活动的 item：`system.activities` 的 `_id`/`type` 与预期一致；类型没被改动成别的活动类。
 4. `flags["midi-qol"].onUseMacroName` 与你写的一致；`onUseMacroParts.items[].option/macroName` 派生对。
 5. 临时 Actor 测试后删除，确认 `game.actors.get(testId) === undefined`；不留下孤立世界 Item。
-6. CRUD 通过 ≠ 战斗自动化通过：要确认命中/伤害/消耗/宏真的生效，必须在测试场景实际用一次（另读 `fvtt-combat-dm`）。
+6. CRUD 通过 ≠ 战斗自动化通过：要确认命中/伤害/消耗/宏真的生效，必须在测试场景实际用一次（另读 `fvtt-dm`）。
 
 ---
 

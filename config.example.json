@@ -3,6 +3,8 @@
   "engine": "native",
   "targetUrl": "http://localhost:30000/game",
   "cdpPort": 9333,
+  "dmCdpPort": 9333,
+  "plCdpPort": 9334,
   "profile": "foundry",
   "stateDir": ".fvtt-assistant/state",
   "ledgerDir": ".fvtt-assistant/battles"

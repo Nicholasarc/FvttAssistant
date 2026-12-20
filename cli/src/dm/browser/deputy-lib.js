@@ -1,11 +1,18 @@
 /*
- * fvtt-deputy-dm 页面端公共库（供 debug-eval 内联使用：lib + 操作代码 + const arg = ...）
+ * fvtt-dm 页面端公共库（由 snippets.ts 内联注入：lib + 操作代码 + const arg = ...）
  * 不是独立脚本：顶层 const D 定义后由后续代码 return。
- * 账本存两处：Combat.flags.world.deputyLedger（世界内持久化）+ 本地 <ledgerDir>\<battleId>\ledger.json（PS 脚本镜像，ledgerDir 来自 .fvtt-assistant.json）。
+ * 账本主持久化保存在 GM 本地 <ledgerDir>\<battleId>\ledger.json（通过 arg.__localLedgers 传入，返回后由 Node 落盘），
+ * 仅在 GM 浏览器内存 globalThis.__fvttDeputyLedgers 缓存，严禁写入全员广播的 Combat.flags.world.deputyLedger 以防向玩家泄密。
  */
 const D = (() => {
   const FLAG = "world";
   const KEY = "deputyLedger";
+  const MEM_KEY = "__fvttDeputyLedgers";
+  const cloneObj = v => (v == null ? null : JSON.parse(JSON.stringify(v)));
+  const getMemStore = () => {
+    if (!globalThis[MEM_KEY] || typeof globalThis[MEM_KEY] !== "object") globalThis[MEM_KEY] = {};
+    return globalThis[MEM_KEY];
+  };
   const now = () => new Date().toISOString();
   const arr = v => (v == null ? [] : (v instanceof Set ? Array.from(v) : Array.isArray(v) ? v : Array.from(v)));
   const r1 = n => Math.round(n * 100) / 100;
@@ -101,12 +108,15 @@ const D = (() => {
     l.updatedAt = now();
     l.round = combat.round ?? l.round;
     l.turnIndex = combat.turn ?? l.turnIndex;
-    await combat.setFlag(FLAG, KEY, l);
+    getMemStore()[combat.id] = cloneObj(l);
     return l;
   }
 
   async function load(combat, opts = {}) {
-    let l = combat.getFlag(FLAG, KEY);
+    const hasLocalMap = typeof arg !== "undefined" && arg && typeof arg === "object" && arg.__localLedgers && typeof arg.__localLedgers === "object";
+    let l = hasLocalMap
+      ? (cloneObj(arg.__localLedgers[combat.id]) || cloneObj(combat.getFlag?.(FLAG, KEY)))
+      : (cloneObj(getMemStore()[combat.id]) || cloneObj(combat.getFlag?.(FLAG, KEY)));
     if (!l) l = newLedger(combat);
     ensureEntries(l, combat);
     if (opts.overrides) {

@@ -41,7 +41,7 @@
 
 ### 路径 A：自己跑一键引导（推荐）
 
-需要：Node.js 24.x、Chrome（连接/体检/场景/角色/Token/汉化已全部原生 CDP 直连；战斗执行当前仍需 `arcanedesk-cli`：`npm install -g @arcanedesk-cli/cli@latest`，详见 **[DEPENDENCIES.md](DEPENDENCIES.md)**；不再需要安装任何上游 `arcane-*` Skill）。
+需要：**Node.js 24.x + Chrome**（自 v1.0.0 起全套能力——连接/体检/场景/角色/Token/汉化/DM 与 PL 战斗引擎——均 100% 原生直连 CDP，**零第三方 npm 依赖、零外部 CLI 依赖**，无需安装外部上游工具或上游 Skill，详见 **[DEPENDENCIES.md](DEPENDENCIES.md)**）。
 
 然后在仓库/包目录里运行：
 
@@ -66,7 +66,7 @@ fvtt onboard
 
 - 在本机装技能、写 `<工作区>\.fvtt-assistant.json`（只有网址/端口/目录，没有账号密码）。
 - 用独立 `--user-data-dir`（默认 `%USERPROFILE%\.fvtt-assistant\chrome-profile`）+ 本地调试端口（默认 `9333`，只监听 `127.0.0.1`）起一个独立的调试 Chrome 窗口，打开你的游戏地址。**不碰你日常用的浏览器。**
-- 只读体检：`tabs` / `doctor` / `world-info` / 模块清单；报告世界、版本、当前用户是否 GM、dnd5e、midi-qol 等。
+- 原生 CDP 只读体检（`fvtt check`）：检测 CDP 端口/页签、Foundry 就绪态、世界与系统版本、当前用户是否 GM/非 GM、已启用模块清单等。
 - 只是“体检”的东西不会写世界数据；真正的写操作（改角色/场景/战斗/导入/effect）都要先给你看摘要、得到你当次确认才执行。
 
 **不会**
@@ -89,25 +89,23 @@ fvtt onboard
 想随时再体检一次：
 
 ```powershell
-pwsh -File <工作区>\.agents\skills\fvtt-onboarding\scripts\fvtt-check.ps1 -ConfigPath <工作区>\.fvtt-assistant.json
-# 如果包目录就是你的工作区，也可以在包目录里直接跑:
+fvtt check
+# 指定配置文件时：
+fvtt check --config <工作区>\.fvtt-assistant.json
+# 包根兼容入口：
 pwsh -File .\check.ps1
 ```
 
 ## 五、接上之后做什么
 
-| 你想做的事 | 需要的模块 | 读哪个技能（已装在 `.agents\skills\`） |
-|---|---|---|
-| 连接/Chrome/doctor/排障细节 | — | `fvtt-arcanedesk-local` |
-| 布怪、遭遇设计（XP 预算→选怪→站位） | Plutonium | `fvtt-encounter-design` |
-| 从 5e.tools 导入怪物/法术/物品 | Plutonium | `fvtt-plutonium-import` |
-| 战斗代操（怪物/NPC/玩家角色） | midi-qol 13.x | `fvtt-combat-dm`、`fvtt-combat-pc` |
-| 副 DM：账本/反应/传奇动作/AoE/移动/0HP | midi-qol 13.x | `fvtt-deputy-dm` |
-| ActiveEffect、优劣势、光环 | DAE + midi-qol（光环要 ActiveAuras） | `fvtt-active-effects` |
-| 新建 Actor / 给没头像的 Actor 做 512 圆形 token 头像 | Python + Pillow（做图） | `fvtt-actor-create` |
-| 改角色身上的物品/活动参数 | — | `fvtt-actor-item-crud`、`fvtt-dnd5e-data-model` |
-| 中文化诊断（界面/合集） | Babele 相关 | `fvtt-dnd5e-locale` |
-| 人物卡 JSON 汉化 | 可选 5E 不全书 | `fvtt-actor-translate` |
+仓库已收束为 **4 个精简顶层技能**（全能力由统一 CLI `fvtt` / `fvtt-dm` / `fvtt-pl` 驱动）：
+
+| 你想做的事 | 需要的模块 | 读哪个技能（已装在 `.agents\skills\`） | 常用 CLI 入口 |
+|---|---|---|---|
+| 身份切换、首次接入、独立 Chrome、排障 | — | `fvtt-onboarding`（及 `references/cdp-local.md`） | `fvtt mode` / `fvtt onboard` / `fvtt launch` / `fvtt check` |
+| 备团布场、遭遇预算、Plutonium 导入、副 DM 战斗/账本/反应/AoE/Effect/规则速查 | midi-qol 13.x（战斗）、Plutonium（导入）、DAE/ActiveAuras（效果/光环） | `fvtt-dm` | `fvtt-dm scene` / `token` / `encounter` / `plutonium` / `state` / `watch` / `action` / `run` / `ledger` / `effect` |
+| 玩家模式防超游战况、回合监听、能力画像、持续辅助、推荐与确认执行 | midi-qol 13.x（一键执行） | `fvtt-pl` | `fvtt-pl status` / `watch` / `bind` / `assist` / `report` / `recommend` / `execute` |
+| 角色卡查看/编辑（PL 自动收紧至 16 个叙事白名单）、物品 CRUD、建卡、头像制作、离线汉化 | Python + Pillow（做头像）；可选 5E 不全书（汉化） | `fvtt-actor` | `fvtt actor list/show/set/item/create/make-token`、`fvtt translate` |
 
 第一个只读演示：让 agent “读一下当前战况”即可；没在战斗时会得到 `NO_ACTIVE_COMBAT`，通路正常。
 
@@ -117,11 +115,12 @@ pwsh -File .\check.ps1
 
 | 现象 | 怎么办 |
 |---|---|
-| 找不到 `arcanedesk-cli` | 确认 Node.js 24.x 后 `npm install -g @arcanedesk-cli/cli@latest` |
-| 连接 CDP 失败 / `tabs` 不通 | 用 `-NoLaunch` 之外的默认流程重跑，或单独运行 `skills\fvtt-onboarding\scripts\fvtt-launch-chrome.ps1 -ConfigPath <配置>`；把**专用** Chrome 窗口全部关掉重起；确认 `cdpPort` 没被占用 |
-| 页面停在登录 | 在调试 Chrome 窗口里自己登录（含双重验证），重跑 `check.ps1` |
-| 当前用户不是 GM | 退出，换专用 GM 账号登录（Foundry 用户管理里角色选 Gamemaster） |
-| 缺 midi-qol / Plutonium / DAE 等 | 只影响对应功能；在世界里启用对应模块后重跑体检 |
-| 想改网址/端口 | 直接改 `<工作区>\.fvtt-assistant.json` 的 `targetUrl` / `cdpPort`，或重跑 `onboard.ps1 -TargetUrl ... -CdpPort ...` |
+| 找不到 `fvtt` 命令 | 确认已运行 `npm i -g <tgz>` 或 `install.ps1`；若未写入全局 PATH，可直接用 `node <cli目录>\bin\fvtt.ts` |
+| 连接 CDP 失败 / 找不到页签 | 运行 `fvtt launch`（DM 默认 `9333`，PL 默认 `9334`）；把**专用**调试 Chrome 窗口关掉重起；确认端口没被占用 |
+| DM / PL 切换后连到另一身份窗口 | 运行 `fvtt mode dm` / `fvtt mode pl`（默认端口会在 `9333` ↔ `9334` 间自动联动，或在配置中分别指定 `dmCdpPort` / `plCdpPort`） |
+| 页面停在登录 | 在调试 Chrome 窗口里自己登录（含双重验证），重跑 `fvtt check` |
+| 当前用户不是 GM（或 PL 模式登录了 GM） | 退出并切换对应账号，或用 `fvtt mode dm` / `fvtt mode pl` 切换身份 |
+| 缺 midi-qol / Plutonium / DAE 等 | 只影响对应功能；在世界里启用对应模块后重跑 `fvtt check` |
+| 想改网址/端口 | 直接改 `<工作区>\.fvtt-assistant.json` 的 `targetUrl` / `cdpPort`（或 `dmCdpPort` / `plCdpPort`），或重跑 `fvtt onboard --target-url ... --port ...` |
 
 更详细的分支与排障（由 agent 阅读）：`skills\fvtt-onboarding\SKILL.md`。环境要求与技能清单见 `README.md`；手动安装见 `install.ps1` 与 `README.md`。

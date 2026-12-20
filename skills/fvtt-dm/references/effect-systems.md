@@ -101,7 +101,7 @@ const [e] = await actor.createEmbeddedDocuments("ActiveEffect", [{
 }]);
 ```
 - 返回的 effect 在 `actor.effects` 里；`disabled:false`；`actor.appliedEffects` 包含它。
-- 攻击后（`fvtt-deputy-action.ps1` → `use-action` → midi 工作流）实测：`advantageMode=1`、terms [20, 18(discarded)]、文本 `Advantage ... ADV: attack.all`；随后 `actor.effects` 为空（`1Attack` 自动过期）。
+- 攻击后（`fvtt-dm action` → 原生 Midi-QOL 工作流）实测：`advantageMode=1`、terms [20, 18(discarded)]、文本 `Advantage ... ADV: attack.all`；随后 `actor.effects` 为空（`1Attack` 自动过期）。
 - `actor.deleteEmbeddedDocuments("ActiveEffect", [id])` 删除。
 - Item 上创建：`item.createEmbeddedDocuments("ActiveEffect",[data])`；配 `transfer: true` 时会随装备/转移（**未测**）。
 
@@ -109,7 +109,7 @@ const [e] = await actor.createEmbeddedDocuments("ActiveEffect", [{
 
 - 用错 key 不报错 → 打一骰或看 `actor.appliedEffects[].changes` 才知道；先拿 `allValidSpecKeys` 校验。
 - midi 只读 `change.value`，空串/写错表达式=没效果；用 `"true"`。
-- flag 的 scope 要用 `"world"`（`setFlag("fvtt-deputy-dm",…)` 会抛 not valid scope）。
+- flag 的 scope 要用 `"world"`（使用未注册自定义模块名如 `setFlag("custom-scope",…)` 会抛 not valid scope）。
 - ActiveAuras：hidden token 默认不参与；需要 ActiveGM 在线；创建后要等 collate（1–3s）或触发 token 更新；移动出范围后副本会被移除。
 - 状态免疫（traits.ci）会清掉 effect，不是失败。
 - 改动世界前先确认；先在临时 token 上测试并清理。

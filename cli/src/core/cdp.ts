@@ -164,6 +164,10 @@ export class CdpSession {
     this.cfg = cfg;
   }
 
+  get config(): FvttConfig {
+    return this.cfg;
+  }
+
   get targetInfo(): CdpTargetInfo | null {
     return this.target;
   }

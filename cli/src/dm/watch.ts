@@ -164,8 +164,11 @@ export async function runWatchCommand(argv: string[]): Promise<number> {
           );
           if (values.popup) {
             sendDesktopPopup({
+              kind: 'info',
+              tag: 'FVTT DM · 新战斗',
               title: 'FVTT DM · 新战斗开启',
               body: `${d.name ?? '战斗已开始'} (R${d.round ?? 1})`,
+              matchTitle: session.targetInfo?.title,
               durationMs: popupMs
             });
           }
@@ -189,8 +192,11 @@ export async function runWatchCommand(argv: string[]): Promise<number> {
           );
           if (values.popup) {
             sendDesktopPopup({
+              kind: 'my_turn',
+              tag: 'FVTT DM · 托管回合',
               title: 'FVTT DM · 托管回合',
               body: `轮到 ${d.name ?? d.tokenId ?? ''} (R${d.round ?? ''})`,
+              matchTitle: session.targetInfo?.title,
               durationMs: popupMs
             });
           }
@@ -209,8 +215,11 @@ export async function runWatchCommand(argv: string[]): Promise<number> {
           if (values.popup) {
             const first = d.hits?.[0];
             sendDesktopPopup({
+              kind: 'on_deck',
+              tag: 'FVTT DM · 反应触发',
               title: 'FVTT DM · 反应触发窗口',
               body: `${first?.speaker ?? '敌方'} ${first?.type ?? 'action'} 命中我方目标`,
+              matchTitle: session.targetInfo?.title,
               durationMs: popupMs
             });
           }

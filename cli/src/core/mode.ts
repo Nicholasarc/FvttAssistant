@@ -1,7 +1,15 @@
 import fs from 'node:fs';
 import readline from 'node:readline/promises';
 import { parseArgs } from 'node:util';
-import { findConfigPath, type FvttMode } from './config.ts';
+import {
+  DEFAULT_DM_CDP_PORT,
+  DEFAULT_PL_CDP_PORT,
+  findConfigPath,
+  parseFvttMode,
+  resolveCdpPort,
+  type FvttMode,
+  type RawFvttConfig
+} from './config.ts';
 import { CliError, extractErrorMessage, isCliError } from './errors.ts';
 
 function readRawConfig(configPath: string): Record<string, unknown> {
@@ -111,10 +119,10 @@ export async function runModeCommand(argv: string[]): Promise<number> {
     }
 
     const raw = readRawConfig(configPath);
-    const fileModeRaw = String(raw.mode ?? 'gm').trim().toLowerCase();
-    const fileMode: FvttMode = fileModeRaw === 'pl' ? 'pl' : 'gm';
-    const envOverride = process.env.FVTT_MODE ? process.env.FVTT_MODE.trim().toLowerCase() : null;
-    const effectiveMode: FvttMode = (envOverride ?? fileMode) === 'pl' ? 'pl' : 'gm';
+    const fileMode = parseFvttMode(raw.mode, 'gm');
+    const envOverrideRaw = process.env.FVTT_MODE?.trim() ? process.env.FVTT_MODE.trim() : null;
+    const envOverride = envOverrideRaw ? parseFvttMode(envOverrideRaw) : null;
+    const effectiveMode: FvttMode = envOverride ?? fileMode;
 
     const action = (positionals[0] ?? '').trim().toLowerCase();
 
@@ -168,6 +176,25 @@ export async function runModeCommand(argv: string[]): Promise<number> {
     }
 
     raw.mode = wanted;
+    const rawCfg = raw as RawFvttConfig;
+    const prevPort = Number.parseInt(String(rawCfg.cdpPort ?? ''), 10);
+    let portSwitched: { from: number | null; to: number } | null = null;
+    if (wanted === 'pl' && rawCfg.plCdpPort !== undefined && rawCfg.plCdpPort !== null && String(rawCfg.plCdpPort).trim() !== '') {
+      const nextPort = resolveCdpPort({ plCdpPort: rawCfg.plCdpPort }, 'pl');
+      if (prevPort !== nextPort) portSwitched = { from: Number.isFinite(prevPort) ? prevPort : null, to: nextPort };
+      raw.cdpPort = nextPort;
+    } else if (wanted === 'gm' && rawCfg.dmCdpPort !== undefined && rawCfg.dmCdpPort !== null && String(rawCfg.dmCdpPort).trim() !== '') {
+      const nextPort = resolveCdpPort({ dmCdpPort: rawCfg.dmCdpPort }, 'gm');
+      if (prevPort !== nextPort) portSwitched = { from: Number.isFinite(prevPort) ? prevPort : null, to: nextPort };
+      raw.cdpPort = nextPort;
+    } else if (wanted === 'pl' && (!Number.isFinite(prevPort) || prevPort === DEFAULT_DM_CDP_PORT)) {
+      raw.cdpPort = DEFAULT_PL_CDP_PORT;
+      portSwitched = { from: Number.isFinite(prevPort) ? prevPort : null, to: DEFAULT_PL_CDP_PORT };
+    } else if (wanted === 'gm' && (!Number.isFinite(prevPort) || prevPort === DEFAULT_PL_CDP_PORT)) {
+      raw.cdpPort = DEFAULT_DM_CDP_PORT;
+      portSwitched = { from: Number.isFinite(prevPort) ? prevPort : null, to: DEFAULT_DM_CDP_PORT };
+    }
+    const effectivePort = resolveCdpPort(raw as RawFvttConfig, wanted);
     fs.writeFileSync(configPath, `${JSON.stringify(raw, null, 2)}\n`, 'utf8');
 
     if (values.json) {
@@ -175,6 +202,8 @@ export async function runModeCommand(argv: string[]): Promise<number> {
         JSON.stringify({
           mode: wanted,
           role: wanted === 'pl' ? 'pl' : 'dm',
+          cdpPort: effectivePort,
+          portSwitched,
           configPath,
           envWarning: envOverride && envOverride !== wanted ? `FVTT_MODE=${envOverride} 环境变量当前覆盖配置文件` : null
         })
@@ -182,7 +211,10 @@ export async function runModeCommand(argv: string[]): Promise<number> {
       return 0;
     }
 
-    console.log(`FVTT IDENTITY ${formatModeLabel(wanted)} mode=${wanted} config=${configPath}`);
+    console.log(`FVTT IDENTITY ${formatModeLabel(wanted)} mode=${wanted} cdpPort=${effectivePort} config=${configPath}`);
+    if (portSwitched) {
+      console.log(`已同步切换默认调试端口: ${portSwitched.from ?? '(未设)'} -> ${portSwitched.to}（避免与另一身份 Chrome 端口冲突）`);
+    }
     if (envOverride && envOverride !== wanted) {
       console.log(`WARN 当前进程设置了环境变量 FVTT_MODE=${envOverride}，它会临时覆盖配置文件中的 mode=${wanted}。`);
     }

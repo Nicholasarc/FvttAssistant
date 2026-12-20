@@ -244,12 +244,20 @@ try {
   try { fs.unlinkSync(patchFile); } catch { /* ignore */ }
 
   server.resetStats();
-  r = await runCli(['actor', 'set', '--actor', 'actor-pc', '--set', 'system.attributes.hp.value=999', '--apply']);
+  r = await runCli(['actor', 'set', '--actor', 'actor-pc', '--set', 'ownership.default=3', '--apply']);
   st = getState();
   check(
-    'C8 严禁改数值字段（HP → PL_FIELD_NOT_ALLOWED，本地即拦且零 CDP 写入）',
-    r.code !== 0 && /PL_FIELD_NOT_ALLOWED/.test(r.out) && st.actors[0].system.attributes.hp.value === 20 && server.stats.wsConnections === 0,
+    'C8a 严禁改权限/系统字段（ownership.default → PL_FIELD_NOT_ALLOWED，本地即拦且零 CDP 写入）',
+    r.code !== 0 && /PL_FIELD_NOT_ALLOWED/.test(r.out) && server.stats.wsConnections === 0,
     `${r.out} ws=${server.stats.wsConnections}`
+  );
+
+  r = await runCli(['actor', 'set', '--actor', 'actor-pc', '--set', 'system.attributes.hp.temp=5', '--apply']);
+  st = getState();
+  check(
+    'C8b 允许维护本人拥有角色卡的数值字段（hp.temp=5，带回读校验与回执）',
+    r.code === 0 && /PL SET-OK/.test(r.out) && st.actors[0].system.attributes.hp.temp === 5,
+    r.out
   );
 
   r = await runCli(['actor', 'show', '--actor', 'actor-other']);
@@ -267,11 +275,11 @@ try {
     r.out
   );
 
-  r = await runCli(['actor', 'set', '--actor', 'actor-pc', '--item', '长剑', '--set', 'system.quantity=99', '--apply']);
+  r = await runCli(['actor', 'set', '--actor', 'actor-pc', '--item', '长剑', '--set', 'system.quantity=3', '--apply']);
   st = getState();
   check(
-    'C10b 严禁改物品数值字段（system.quantity → PL_FIELD_NOT_ALLOWED）',
-    r.code !== 0 && /PL_FIELD_NOT_ALLOWED/.test(r.out) && st.actors[0].items[0].system.quantity !== 99,
+    'C10b 允许维护本人角色卡物品字段（system.quantity=3，且仍拦截权限路径）',
+    r.code === 0 && /PL SET-OK/.test(r.out) && st.actors[0].items[0].system.quantity === 3,
     r.out
   );
 

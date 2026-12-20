@@ -156,10 +156,16 @@ try {
     spell1: { value: 2, max: 4 },
     customSlot: { value: 1, max: 1 }
   };
-  actors[0].items = [{ name: 'Magical Cunning', system: { uses: { max: 1, spent: 0 } } }];
+  actors[0].items = [
+    { name: 'Magical Cunning', type: 'feat', system: { uses: { max: 1, spent: 0 } } },
+    { name: 'Rage', type: 'feat', system: { uses: { max: 3, spent: 1 } } },
+    { name: 'Healing Potion', type: 'consumable', system: { uses: { max: 2, spent: 0 } } }
+  ];
   state = await callSnippet<typeof state>(baseArg);
   assert.match(state.view, /先保护下一位/);
   assert.match(state.view, /秘法回流/);
+  assert.match(state.view, /Rage 2\/3/);
+  assert.doesNotMatch(state.view, /Healing Potion/);
   assert.match(state.view, /1环 2\/4/);
   assert.match(state.view, /customSlot 1\/1/);
 
@@ -233,11 +239,22 @@ try {
     'final state snapshot must be emitted before end event'
   );
 
-  // Cleanup & epoch rotation
+  // Cleanup & epoch rotation (also verify non-HTTPS fallback when crypto.randomUUID is unavailable)
   await callSnippet({ ...baseArg, op: 'stop' });
   assert.equal(hooks.size, 0);
-  const restarted = await callSnippet<typeof state>(baseArg);
-  assert.notEqual(restarted.epoch, state.epoch);
+  const origCrypto = globalThis.crypto;
+  const origCryptoDesc = Object.getOwnPropertyDescriptor(globalThis, 'crypto');
+  try {
+    Object.defineProperty(globalThis, 'crypto', {
+      configurable: true,
+      value: { getRandomValues: (arr: Uint8Array) => origCrypto.getRandomValues(arr) }
+    });
+    const restarted = await callSnippet<typeof state>(baseArg);
+    assert.ok(typeof restarted.epoch === 'string' && restarted.epoch.length >= 16);
+    assert.notEqual(restarted.epoch, state.epoch);
+  } finally {
+    if (origCryptoDesc) Object.defineProperty(globalThis, 'crypto', origCryptoDesc);
+  }
   console.log('PASS browser assist snippet (scope, GM guard, ack, defeated skip, midi, visibility, overflow, cleanup, epoch)');
 } finally {
   await callSnippet({ ...baseArg, op: 'stop' });
@@ -328,6 +345,26 @@ try {
       }
     },
     {
+      name: 'Unprepared Dnd5e5x Spell',
+      type: 'spell',
+      system: {
+        level: 1,
+        method: 'spell',
+        prepared: 0,
+        activation: { type: 'action' }
+      }
+    },
+    {
+      name: 'Prepared Dnd5e5x Spell',
+      type: 'spell',
+      system: {
+        level: 1,
+        method: 'spell',
+        prepared: 1,
+        activation: { type: 'action' }
+      }
+    },
+    {
       name: 'No Slot High Spell',
       type: 'spell',
       system: {
@@ -362,6 +399,7 @@ try {
     savedProfile.actors[0].preparedSpells,
     [
       { name: 'Hex', level: 1, activation: ['bonus'], concentration: true },
+      { name: 'Prepared Dnd5e5x Spell', level: 1, activation: ['action'], concentration: false },
       { name: 'Shield', level: 1, activation: ['reaction'], concentration: false },
       { name: 'Innate Boon Spell', level: 3, activation: ['action'], concentration: false }
     ]
@@ -369,12 +407,13 @@ try {
   assert.deepEqual(savedProfile.actors[0].concentration, ['Hex']);
   assert.equal(savedProfile.actors[0].resources[0].recovery[0], 'lr');
   assert.equal(savedProfile.actors[0].preparedSpells.some((s: { name: string }) => s.name === 'Unprepared Spell'), false);
+  assert.equal(savedProfile.actors[0].preparedSpells.some((s: { name: string }) => s.name === 'Unprepared Dnd5e5x Spell'), false);
   assert.equal(savedProfile.actors[0].preparedSpells.some((s: { name: string }) => s.name === 'No Slot High Spell'), false);
   const summaryText = formatProfileSummary(savedProfile);
   assert.match(summaryText, /攻击\(1\): Short Sword/);
   assert.match(summaryText, /动作\(1\): Magical Cunning/);
   assert.match(summaryText, /特殊\/免费\(1\): Dark Ones Own Luck/);
-  assert.match(summaryText, /魔法\/法术\(3\):/);
+  assert.match(summaryText, /魔法\/法术\(4\):/);
   assert.match(summaryText, /Hex\[附\]\[专\]/);
   assert.match(summaryText, /Shield\[反\]/);
 

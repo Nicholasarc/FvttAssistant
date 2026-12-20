@@ -66,6 +66,56 @@ export function saveLedgerMirror(cfg: FvttConfig, ledger: DeputyLedger | null | 
   return filePath;
 }
 
+export function loadLedgerMirror(cfg: FvttConfig, battleId: string): DeputyLedger | null {
+  if (!battleId || !/^[A-Za-z0-9_-]+$/.test(battleId)) return null;
+  const filePath = path.join(cfg.ledgerDir, battleId, 'ledger.json');
+  if (!fs.existsSync(filePath)) return null;
+  try {
+    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8').replace(/^\uFEFF/, '')) as DeputyLedger;
+    if (parsed && typeof parsed === 'object' && typeof parsed.battleId === 'string') {
+      return parsed;
+    }
+  } catch {
+    // Ignore unreadable local ledger file
+  }
+  return null;
+}
+
+export function loadLocalLedgers(cfg: FvttConfig, battleId?: string): Record<string, DeputyLedger> {
+  const out: Record<string, DeputyLedger> = {};
+  if (battleId) {
+    const one = loadLedgerMirror(cfg, battleId);
+    if (one) out[one.battleId] = one;
+    return out;
+  }
+  if (!cfg.ledgerDir || !fs.existsSync(cfg.ledgerDir)) return out;
+  try {
+    const entries = fs
+      .readdirSync(cfg.ledgerDir, { withFileTypes: true })
+      .filter((ent) => ent.isDirectory() && /^[A-Za-z0-9_-]+$/.test(ent.name))
+      .map((ent) => {
+        const filePath = path.join(cfg.ledgerDir, ent.name, 'ledger.json');
+        try {
+          const st = fs.statSync(filePath);
+          return { name: ent.name, mtimeMs: st.mtimeMs };
+        } catch {
+          return null;
+        }
+      })
+      .filter((x): x is { name: string; mtimeMs: number } => x !== null)
+      .sort((a, b) => b.mtimeMs - a.mtimeMs)
+      .slice(0, 10);
+
+    for (const ent of entries) {
+      const one = loadLedgerMirror(cfg, ent.name);
+      if (one) out[one.battleId] = one;
+    }
+  } catch {
+    // Ignore unreadable ledger directory
+  }
+  return out;
+}
+
 export function formatLedger(ledger: DeputyLedger | null | undefined): string {
   if (!ledger) return 'LEDGER (none)';
   const events = Array.isArray(ledger.events) ? ledger.events : [];

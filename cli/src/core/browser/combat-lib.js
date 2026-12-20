@@ -111,13 +111,7 @@ const C = (() => {
   }
 
   function isUnpreparedSpell(item) {
-    if (item?.type !== 'spell') return false;
-    const level = Number(item.system?.level ?? 0);
-    if (!Number.isFinite(level) || level <= 0) return false;
-    const method = String(item.system?.method ?? item.system?.preparation?.mode ?? '').toLowerCase();
-    if (method === 'atwill' || method === 'innate' || method === 'always' || method === 'pact') return false;
-    if (item.system?.prepared === 0 || item.system?.prepared === false) return true;
-    if (item.system?.preparation?.mode === 'prepared' && item.system?.preparation?.prepared === false) return true;
+    if (typeof isSpellUnprepared === 'function') return isSpellUnprepared(item);
     return false;
   }
 

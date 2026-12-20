@@ -3,7 +3,7 @@
 仓库：<https://github.com/Nicholasarc/FvttAssistant>（private）。本仓库自包含且**零外部 CLI / 零第三方 npm 依赖**：
 - `cli/` 是统一的零 npm 运行时依赖 Node 24/TS CLI（覆盖入口连接、公用角色卡域、离线汉化、DM/副 DM 全流程、PL 防超游全流程与 100% 原生 CDP 战斗引擎）；
 - `skills/` 仅保留 **4 个精简核心 Skill**（`fvtt-onboarding`、`fvtt-dm`、`fvtt-pl`、`fvtt-actor`）与按需 `references/`，**0 个遗留脚本**；
-- `tests/` 包含完整的离线回归套件（119 项全原生 CDP 协议级用例 + `session.test.cjs` + 语法与零遗留脚本守卫）。
+- `tests/` 包含完整的离线回归套件（`pl-cli.test.ts`、`dm-cli.test.ts`、`extended-cli.test.ts`、`native-combat.test.ts`、`assist.test.ts`、`session.test.cjs` + 语法、文档防腐与零遗留脚本守卫），通过根目录 `npm test` 一键执行。
 
 用户怎么用看 `README.md` / `ONBOARDING.md` / `PL-MODE.md` / `DEPENDENCIES.md`；**设计远景与取舍边界看 [PHILOSOPHY.md](PHILOSOPHY.md)**。
 
@@ -17,8 +17,8 @@
 | `skills\fvtt-*`（4 个） | **精简技能源（source of truth）** | `fvtt-onboarding`、`fvtt-dm`、`fvtt-pl`、`fvtt-actor`。只放触发边界、红线、工作流与 `--help` 索引，深度知识下沉至 `references/`；**禁止在 `skills/` 中新增脚本文件**（`run-tests.ps1` 会硬拦截）。 |
 | `build.ps1` | 构建脚本 | `pwsh -File build.ps1`：校验 `manifest.json` 的 `skills` 与 `skills\fvtt-*` 一致、无 `cli\node_modules`，把包根文件 + `skills\` + `cli\` 打进 `release\fvtt-assistant-v<version>.zip`。`-CheckOnly` 只校验。 |
 | `install.ps1` | 安装脚本 | 复制 `skills/fvtt-*` 到目标目录并配置全局垫片。<br>- 作者本机开发模式：`pwsh -File install.ps1 -SkillsDir D:\DND\5E\.agents\skills -LinkCli -CleanObsolete -SkipConfig`（全局垫片直指本仓库 `cli\bin\fvtt*.ts`，不产生重复 `fvtt-cli` 副本）<br>- 分发模式（不加 `-LinkCli`）：复制 `cli/` 到 `<SkillsDir>\..\fvtt-cli`。 |
-| `release.ps1` | 发布脚本 | 一条命令完成：校验版本/README/tag → 全套离线回归 → `build.ps1` → `git commit`/tag/push → `install.ps1` 同步 `D:\DND\5E\.agents\skills` → 校验哈希一致（作者本机建议加 `-LinkCli`）。 |
-| `tests\` | **离线回归套件（canonical）** | `tests\pl-mode-selftest\pl-cli.test.ts`（53 项）、`tests\dm-cli-selftest\dm-cli.test.ts`（34 项）、`tests\cli-extended-selftest\extended-cli.test.ts`（16 项）、`tests\native-combat-selftest\native-combat.test.ts`（16 项）、`tests\dm-session-selftest\session.test.cjs` + `run-tests.ps1`（PS1 AST / 浏览器 JS async / CLI 启动 / `skills/` 零旧脚本守卫）。全部 100% 原生 CDP，不联网、不开浏览器、不写真实世界。 |
+| `release.ps1` | 发布脚本 | 一条命令完成：校验版本/README/tag → `tsc --noEmit` + 全套离线回归（含 `assist.test.ts`）→ `build.ps1` → `git commit`/tag/push → 若传 `-InstallSkillsDir` 或设置了 `FVTT_INSTALL_SKILLS_DIR` 则同步并校验哈希一致。 |
+| `tests\` | **离线回归套件（canonical）** | `tests\pl-mode-selftest\pl-cli.test.ts`、`tests\pl-mode-selftest\assist.test.ts`、`tests\dm-cli-selftest\dm-cli.test.ts`、`tests\cli-extended-selftest\extended-cli.test.ts`、`tests\native-combat-selftest\native-combat.test.ts`、`tests\dm-session-selftest\session.test.cjs` + `run-tests.ps1`（PS1 AST / 浏览器 JS async / CLI 启动 / `skills/` 零旧脚本 / 文档防腐 / 术语表哈希一致守卫）。全部 100% 原生 CDP，不联网、不开浏览器、不写真实世界。 |
 | `release\*.zip`、`.fvtt-assistant.json`、`.fvtt-assistant\` | 产物与运行状态 | **不入库**（`.gitignore`）；绝不提交真实服务器地址、凭据或对局记录。 |
 
 ---
@@ -32,11 +32,16 @@
 
 ---
 
-## 3. 测试 / 构建命令
+## 3. 测试 / 类型检查 / 构建命令
 
 ```powershell
-# 全量离线回归（全部应 exit 0）
+# 一键全量离线回归 + 类型检查（全部应 exit 0）
+npm run typecheck
+npm test
+
+# 或分别执行单项回归：
 node tests\pl-mode-selftest\pl-cli.test.ts
+node tests\pl-mode-selftest\assist.test.ts
 node tests\dm-cli-selftest\dm-cli.test.ts
 node tests\cli-extended-selftest\extended-cli.test.ts
 node tests\native-combat-selftest\native-combat.test.ts
@@ -44,9 +49,9 @@ node tests\dm-session-selftest\session.test.cjs
 pwsh -NoProfile -File tests\dm-session-selftest\run-tests.ps1
 pwsh -NoProfile -File build.ps1 -CheckOnly
 
-# 发布（本机建议带 -LinkCli 保持全局垫片直指源码）
+# 发布（本机若需自动同步本地 skills 目录，传 -InstallSkillsDir 或设环境变量 FVTT_INSTALL_SKILLS_DIR）
 pwsh -NoProfile -File release.ps1 -DryRun
-pwsh -NoProfile -File release.ps1 -LinkCli
+pwsh -NoProfile -File release.ps1 -InstallSkillsDir D:\DND\5E\.agents\skills -LinkCli
 ```
 
 ---
@@ -54,8 +59,8 @@ pwsh -NoProfile -File release.ps1 -LinkCli
 ## 4. 关键架构红线（重构时不可破坏）
 
 1. **严格模式隔离与防越权/防超游**：
-   - `mode=pl` 时所有 GM/副 DM 命令与 GM 专属 `fvtt actor create / set-token / item copy|create|delete` 硬拒 `PL_MODE_BLOCKED`。
-   - `fvtt-pl` 强制非 GM 账号（`PL_REQUIRES_NON_GM`）、绝不暴露 `debug-eval`（`PL_DEBUG_EVAL_FORBIDDEN`）、读取过滤 `hidden=true` 且不泄非 `OBSERVER` 精确 HP/AC、写入严守 16 个叙事字段 + 物品 `system.description.value` 白名单（`PL_FIELD_NOT_ALLOWED`）。
+   - `mode=pl` 时所有 GM/副 DM 命令与 GM 专属 `fvtt actor create / set-token` 硬拒 `PL_MODE_BLOCKED`。
+   - `fvtt-pl` 强制非 GM 账号（`PL_REQUIRES_NON_GM`）、绝不暴露 `debug-eval`（`PL_DEBUG_EVAL_FORBIDDEN`）、读取过滤 `hidden=true` 且不泄非 `OBSERVER` 精确 HP/AC；本人拥有（`isOwner`）角色卡允许经预演确认后维护数值、准备法术与从玩家可见 Item 合集导入物品（硬拒 `ownership`/`permission`/`_id`/`folder`/`_stats` 等系统路径 `PL_FIELD_NOT_ALLOWED` 及非拥有卡 `PL_NOT_OWNER`）。
    - `fvtt-pl execute` 硬锁 `advance=false`、`indeterminate`（exit 5）严禁重放、同一推荐单次消费（`CONSUMED`）。
 2. **公用 `fvtt actor` 策略门禁**：DM 与 PL 共用 `fvtt actor`，所有在线子命令先按 `cfg.mode` 过门禁，PL 路径全部复用经审计的 `cli/src/pl/actor.ts`；绝不绕过白名单直接放通。
 3. **人物卡翻译红线**：`fvtt translate apply/compare` 永久锁定 `class / subclass / race / background`，绝不覆盖原卡。

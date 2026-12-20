@@ -1,9 +1,9 @@
 ﻿<#
   构建脚本（自动识别两种布局）：
     A) 工作区模式（作者本机）：脚本位于 <工作区>\dist\fvtt-assistant\build.ps1，
-       且 <工作区>\.agents\skills\fvtt-pl-mode\SKILL.md 存在：
+       且 <工作区>\.agents\skills\fvtt-pl\SKILL.md 存在：
          源 = <工作区>\.agents\skills\fvtt-*；镜像到 本包 skills\；zip 生成到 ..\fvtt-assistant-v<version>.zip
-    B) 仓库模式（GitHub clone，独立仓库）：没有上面的工作区源目录，但 本包\skills\fvtt-pl-mode\SKILL.md 存在：
+    B) 仓库模式（GitHub clone，独立仓库）：没有上面的工作区源目录，但 本包\skills\fvtt-pl\SKILL.md 存在：
          源 = 本包\skills\fvtt-*；zip 生成到 .\release\fvtt-assistant-v<version>.zip
   两者都：校验 manifest.json 的 skills 与源目录完全一致、每个 skill 有 SKILL.md；
           打包时只带包根文件 + skills\（不含 tests\、release\、.git\、临时状态）。
@@ -81,6 +81,13 @@ if (Test-Path -LiteralPath $cliPkgPath) {
 }
 if (Test-Path -LiteralPath (Join-Path $cliSrc 'node_modules')) {
   throw 'cli\node_modules 不应存在：本 CLI 保持零运行时依赖，严禁打包外部依赖。'
+}
+$gCli = Join-Path $cliSrc 'assets\glossary.json'
+$gSkill = Join-Path $sourceRoot 'fvtt-actor\references\glossary.json'
+if ((Test-Path -LiteralPath $gCli) -and (Test-Path -LiteralPath $gSkill)) {
+  if ((Get-FileHash -LiteralPath $gCli -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $gSkill -Algorithm SHA256).Hash) {
+    throw 'cli\assets\glossary.json 与 skills\fvtt-actor\references\glossary.json 不一致，请先同步术语表。'
+  }
 }
 Write-Output ("BUILD mode={0} version={1} sourceSkills={2} manifestSkills={3} source={4}" -f $mode, $version, $srcNames.Count, $manifestSkills.Count, $sourceRoot)
 

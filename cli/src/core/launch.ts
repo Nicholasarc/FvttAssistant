@@ -4,7 +4,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { findConfigPath, type FvttMode, type RawFvttConfig } from './config.ts';
+import { findConfigPath, parseFvttMode, resolveCdpPort, type FvttMode, type RawFvttConfig } from './config.ts';
 import { CliError, extractErrorMessage, isCliError } from './errors.ts';
 
 export interface LaunchOptions {
@@ -102,8 +102,7 @@ function readRawConfigIfExists(explicitPath?: string): { path: string | null; ra
 
 export function buildLaunchPlan(opts: LaunchOptions): LaunchPlan {
   const { raw } = readRawConfigIfExists(opts.configPath);
-  const modeRaw = (opts.mode ?? process.env.FVTT_MODE ?? raw?.mode ?? 'gm').trim().toLowerCase();
-  const mode: FvttMode = modeRaw === 'pl' ? 'pl' : 'gm';
+  const mode = parseFvttMode(opts.mode ?? process.env.FVTT_MODE ?? raw?.mode, 'gm');
 
   const targetUrl = String(opts.targetUrl ?? process.env.FVTT_TARGET_URL ?? raw?.targetUrl ?? '').trim();
   if (!targetUrl) {
@@ -123,12 +122,11 @@ export function buildLaunchPlan(opts: LaunchOptions): LaunchPlan {
     throw new CliError('LAUNCH_INVALID_URL', `targetUrl 不是合法的 http(s) 绝对地址: ${targetUrl}`, 2);
   }
 
-  const portVal =
-    opts.cdpPort && opts.cdpPort > 0
-      ? opts.cdpPort
-      : Number.parseInt(String(process.env.FVTT_CDP_PORT ?? raw?.cdpPort ?? 9333), 10);
-  if (!Number.isFinite(portVal) || portVal < 1 || portVal > 65535) {
-    throw new CliError('LAUNCH_INVALID_PORT', `cdpPort 不合法: ${String(portVal)}`, 2);
+  let portVal: number;
+  try {
+    portVal = resolveCdpPort(raw, mode, opts.cdpPort && opts.cdpPort > 0 ? opts.cdpPort : undefined);
+  } catch {
+    throw new CliError('LAUNCH_INVALID_PORT', `cdpPort 不合法: ${String(opts.cdpPort ?? process.env.FVTT_CDP_PORT ?? raw?.cdpPort ?? '')}`, 2);
   }
 
   const chrome = findChromeExecutable(opts.chromePath);

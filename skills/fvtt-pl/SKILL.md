@@ -6,7 +6,7 @@ description: FVTT Assistant PL（玩家）模式：通过 fvtt-pl CLI 提供严�
 # FVTT Assistant · PL（玩家）模式
 
 > 入口 CLI：`fvtt-pl`（等价于 `fvtt pl`）。所有子命令均支持 `fvtt-pl <subcommand> --help` 自发现参数。
-> 若玩家需要查看/修改自己角色卡的叙事文本、裁切圆环头像或离线汉化人物卡，使用共享命令组 `fvtt actor`（详见 `fvtt-actor`）。
+> 若玩家需要查看/维护自己角色卡的数值、准备法术、从合集导入法术/物品、修改叙事文本、裁切圆环头像或离线汉化人物卡，使用共享命令组 `fvtt actor`（详见 `fvtt-actor`）。
 
 ## 1. 不可逾越的红线
 
@@ -49,6 +49,6 @@ description: FVTT Assistant PL（玩家）模式：通过 fvtt-pl CLI 提供严�
 
 ## 4. 角色卡与离线工具
 
-- 修改自己角色卡的传记/外貌/性格/物品描述（严守叙事白名单，禁改 HP/AC/属性/法术位/金钱/数量）→ `fvtt actor set`（或 `fvtt-pl actor set`，详见 `fvtt-actor`）。
+- 维护自己拥有（`isOwner`）角色卡的属性/HP/法术位/准备法术/叙事文本，或从玩家可见 Item 合集导入法术与物品（默认预演 DIFF + 确认后 `--apply` + 自动备份与回执，硬拒权限/系统元数据与非拥有卡）→ `fvtt actor set` / `fvtt actor item`（等价于 `fvtt-pl actor set / item`，详见 `fvtt-actor`）。
 - 裁切 512×512 圆环 Token 头像 / 离线汉化导出的 `fvtt-Actor-*.json` → `fvtt actor make-token` / `fvtt translate`（详见 `fvtt-actor`）。
 - 玩家常驻看屏（非 Agent 一次性唤醒）：可用 `fvtt-pl bind` 持久化绑定主角/伙伴并自动生成预烘焙能力画像（`<key>.profile.json`，按 D&D 2024 官方动作经济分类展示攻击/动作/附赠/反应/特殊/可用法术与恢复周期；自动剔除无可用环位的高环法术，保留戏法与 `innate`/`atwill`；可用 `bind playbook` 写入可复用策略备注，`bind refresh` 在升级/换法术后刷新），再运行 `fvtt-pl assist`（页内折叠面板 + 连续监听 + 战后 JSONL/TXT 复盘，`fvtt-pl report --file ...` 重建）。常规回合优先看画像目录，拿不准射程/豁免/触发细节时再按需 `fvtt actor show` 查单条详情（不硬禁读全卡）。绑定仅影响 `assist`；请勿与 `watch` 并行运行。

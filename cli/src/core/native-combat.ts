@@ -52,7 +52,7 @@ async function evalCombatScript<T>(
   arg: Record<string, unknown>,
   timeoutMs: number
 ): Promise<T> {
-  const body = `${readBrowserScript('combat-lib.js')}\n${readBrowserScript(`${name}.js`)}`;
+  const body = `${readBrowserScript('spell-rules.js')}\n${readBrowserScript('combat-lib.js')}\n${readBrowserScript(`${name}.js`)}`;
   return await session.evaluateAuditedAsync<T>(body, arg, timeoutMs);
 }
 

@@ -946,7 +946,12 @@ const cfgPath = path.join(wsDir, '.fvtt-assistant.json');
 const server = new NativeFakeCdpServer(buildInitialState('gm'));
 const cdpPort = await server.start();
 
+function clearLocalLedgers(): void {
+  fs.rmSync(path.join(wsDir, '.fvtt-assistant', 'battles'), { recursive: true, force: true });
+}
+
 function writeConfig(mode: 'gm' | 'pl', engine?: string): void {
+  clearLocalLedgers();
   const doc: Record<string, unknown> = {
     mode,
     targetUrl: 'http://127.0.0.1:30000/game',
@@ -1174,14 +1179,18 @@ try {
     const st2 = buildInitialState('gm');
     st2.nextActionMode = 'suspend-dialog';
     server.reset(st2);
+    clearLocalLedgers();
     const mid = await runCli(FVTT_DM_BIN, [
       'action', '--token', 'tok-gob1', '--item', 'Scimitar', '--targets', 'tok-pc', '--cost', 'action'
     ]);
     assert.equal(mid.code, 5, mid.out);
     assert.match(mid.stdout, /USE Scimitar -> indeterminate/);
     assert.match(mid.stdout, /INDETERMINATE/);
-    const ledger = server.state.combat?.flags?.world?.deputyLedger;
-    assert.equal(ledger?.combatants?.['tok-gob1']?.used?.action ?? 0, 0);
+    assert.equal(server.state.combat?.flags?.world?.deputyLedger, undefined, 'DM 账本严禁写入全员可见的 Combat.flags.world.deputyLedger');
+    const localLedgerPath = path.join(wsDir, '.fvtt-assistant', 'battles', 'cmb-native', 'ledger.json');
+    assert.ok(fs.existsSync(localLedgerPath), 'expected local GM ledger file');
+    const localLedger = JSON.parse(fs.readFileSync(localLedgerPath, 'utf8'));
+    assert.equal(localLedger?.combatants?.['tok-gob1']?.state?.actionUsed ?? 0, 0);
   });
 
   // ==================== N4: DM 原生 run 批处理 + nextTurn + 单 WS 复用 ====================

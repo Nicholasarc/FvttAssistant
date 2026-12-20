@@ -8,8 +8,8 @@
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 
-# 1) PowerShell 语法全扫（排除 .git / release）
-$psFiles = @(Get-ChildItem -LiteralPath $repo -Filter *.ps1 -Recurse -File | Where-Object { $_.FullName -notmatch '\\\.git\\|\\release\\' })
+# 1) PowerShell 语法全扫（排除 .git / release / node_modules / dist）
+$psFiles = @(Get-ChildItem -LiteralPath $repo -Filter *.ps1 -Recurse -File | Where-Object { $_.FullName -notmatch '\\\.git\\|\\release\\|\\node_modules\\|\\dist\\' })
 foreach ($file in $psFiles) {
   $e = $null
   [void][System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$null, [ref]$e)
@@ -38,12 +38,14 @@ for (const dir of process.argv.slice(1)) {
 & node -e $jsCheck @jsDirs
 if ($LASTEXITCODE -ne 0) { throw 'Browser JS async syntax check failed' }
 
-# 3) 统一 CLI TypeScript 入口加载检查（Node 24 原生 TS 擦除）
+# 3) 统一 CLI TypeScript 入口加载与版本号一致检查（Node 24 原生 TS 擦除）
+$manifest = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $repo 'manifest.json') | ConvertFrom-Json
+$expectedVer = [string]$manifest.version
 foreach ($entryRel in @('cli\bin\fvtt.ts', 'cli\bin\fvtt-pl.ts', 'cli\bin\fvtt-dm.ts')) {
   $cliEntry = Join-Path $repo $entryRel
-  $cliVerOut = & node $cliEntry --version 2>&1 | Out-String
-  if ($LASTEXITCODE -ne 0 -or $cliVerOut.Trim() -notmatch '^\d+\.\d+\.\d+') {
-    throw ("CLI TS startup check failed ($entryRel): " + $cliVerOut)
+  $cliVerOut = (& node $cliEntry --version 2>&1 | Out-String).Trim()
+  if ($LASTEXITCODE -ne 0 -or $cliVerOut -ne $expectedVer) {
+    throw ("CLI TS startup/version check failed ($entryRel): got='$cliVerOut', expected='$expectedVer'")
   }
 }
 
@@ -53,5 +55,37 @@ if ($legacyScripts.Count -gt 0) {
   throw ("skills/ 中存在遗留脚本文件: " + (($legacyScripts | Select-Object -ExpandProperty FullName) -join ', '))
 }
 
-Write-Output ("SYNTAX_AND_GUARD_OK ps1={0} jsDirs={1} legacySkillScripts=0" -f $psFiles.Count, $jsDirs.Count)
+# 5) 术语表 glossary.json 单源哈希一致守卫
+$gCli = Join-Path $repo 'cli\assets\glossary.json'
+$gSkill = Join-Path $repo 'skills\fvtt-actor\references\glossary.json'
+if ((Get-FileHash -LiteralPath $gCli -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $gSkill -Algorithm SHA256).Hash) {
+  throw 'cli\assets\glossary.json 与 skills\fvtt-actor\references\glossary.json 内容不一致，请以 cli\assets\glossary.json 为源同步！'
+}
+
+# 6) 文档防腐守卫（拦截已删旧 Skill 名、已删脚本、旧外部 CLI 安装指引与失效参考链接）
+$docGuardPattern = 'fvtt-pl-mode|fvtt-combat-dm|fvtt-combat-pc|fvtt-deputy-dm|fvtt-actor-create|fvtt-actor-translate|fvtt-actor-item-crud|fvtt-arcanedesk-local|fvtt-encounter-design|fvtt-plutonium-import|fvtt-active-effects|fvtt-dnd5e-locale|fvtt-dnd5e-data-model|deputy-common\.ps1|fvtt-onboard\.ps1|fvtt-check\.ps1|fvtt-launch-chrome\.ps1|fvtt-mode\.ps1|fvtt-rules-lookup\.ps1|fvtt-deputy-action\.ps1|lookup-name\.js|ARCANE_FVTT_DEBUG_EVAL|npm install -g @arcanedesk-cli|arcanedesk-local\.md'
+$docTargets = @(
+  'README.md', 'ONBOARDING.md', 'PL-MODE.md', 'DEPENDENCIES.md', 'AGENT-SETUP.md', 'PHILOSOPHY.md', 'MAINTAINING.md'
+) | ForEach-Object { Join-Path $repo $_ } | Where-Object { Test-Path -LiteralPath $_ }
+$docTargets += @(Get-ChildItem -LiteralPath (Join-Path $repo 'skills') -Recurse -File -Filter '*.md' | Select-Object -ExpandProperty FullName)
+$docHits = @()
+foreach ($docPath in $docTargets) {
+  $matches = Select-String -LiteralPath $docPath -Pattern $docGuardPattern
+  foreach ($m in $matches) {
+    $rel = $docPath.Substring($repo.Length + 1)
+    $docHits += ("{0}:{1}: {2}" -f $rel, $m.LineNumber, $m.Line.Trim())
+  }
+}
+$agentSetupPath = Join-Path $repo 'AGENT-SETUP.md'
+if (Test-Path -LiteralPath $agentSetupPath) {
+  $hardcodedVer = Select-String -LiteralPath $agentSetupPath -Pattern 'fvtt-assistant-\d+\.\d+\.\d+\.tgz|#v\d+\.\d+\.\d+'
+  foreach ($m in $hardcodedVer) {
+    $docHits += ("AGENT-SETUP.md:{0}: 硬编码版本号 ({1})" -f $m.LineNumber, $m.Line.Trim())
+  }
+}
+if ($docHits.Count -gt 0) {
+  throw ("文档防腐守卫失败，发现已废弃引用:`n" + ($docHits -join "`n"))
+}
+
+Write-Output ("SYNTAX_AND_GUARD_OK ps1={0} jsDirs={1} legacySkillScripts=0 docsChecked={2}" -f $psFiles.Count, $jsDirs.Count, $docTargets.Count)
 exit 0

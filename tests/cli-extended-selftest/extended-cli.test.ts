@@ -368,16 +368,46 @@ function createFakeFoundryState() {
         },
         actors: actorsColl,
         packs: {
-          get(id: string) {
-            if (id !== 'dnd5e.spells24') return null;
-            return {
+          contents: [
+            {
+              collection: 'dnd5e.spells24',
+              metadata: { id: 'dnd5e.spells24', type: 'Item', label: 'Spells', packageName: 'dnd5e' },
+              visible: true,
+              index: { size: 1 },
               async getIndex() {
                 return { contents: [{ _id: 'pack-fireball', name: 'Fireball', type: 'spell' }] };
               },
               async getDocument(docId: string) {
                 return packDocs[docId] ?? null;
               }
-            };
+            },
+            {
+              collection: 'world.gm-secret-items',
+              metadata: { id: 'world.gm-secret-items', type: 'Item', label: 'GM Secrets', packageName: 'world' },
+              visible: false,
+              index: { size: 1 },
+              async getIndex() {
+                return { contents: [{ _id: 'pack-fireball', name: 'Fireball', type: 'spell' }] };
+              },
+              async getDocument(docId: string) {
+                return packDocs[docId] ?? null;
+              }
+            },
+            {
+              collection: 'dnd5e.monsters',
+              metadata: { id: 'dnd5e.monsters', type: 'Actor', label: 'Monsters', packageName: 'dnd5e' },
+              visible: true,
+              index: { size: 0 },
+              async getIndex() {
+                return { contents: [] };
+              },
+              async getDocument() {
+                return null;
+              }
+            }
+          ],
+          get(id: string) {
+            return this.contents.find((p: { collection: string }) => p.collection === id) ?? null;
           }
         },
         combat: null
@@ -784,17 +814,53 @@ try {
   });
 
   // ---- E6: Shared fvtt actor + Mode Policy Gate ----
-  await test('E6a PL 模式下 fvtt actor 严格执行策略门禁（禁改数值、禁 GM 写操作、仅见自己卡）', async () => {
+  await test('E6a PL 模式下 fvtt actor 严格隔离非拥有卡与 GM 专属操作，允许维护本人角色卡与合集导入', async () => {
     state.user = { id: 'u-pl', name: 'PlayerOne', isGM: false };
 
     const rList = await runCli(FVTT_BIN, ['actor', 'list', '--config', cfgPl]);
     assert.equal(rList.code, 0, rList.out);
     assert.ok(rList.stdout.includes('艾拉') && !rList.stdout.includes('地精斥候'), rList.stdout);
 
-    const rBadSet = await runCli(FVTT_BIN, ['actor', 'set', '--actor', 'act-pc', '--set', 'system.attributes.hp.value=999', '--apply', '--config', cfgPl]);
+    // 严禁改权限/系统路径
+    const rBadSet = await runCli(FVTT_BIN, ['actor', 'set', '--actor', 'act-pc', '--set', 'ownership.default=3', '--apply', '--config', cfgPl]);
     assert.notEqual(rBadSet.code, 0);
     assert.ok(rBadSet.out.includes('PL_FIELD_NOT_ALLOWED'), rBadSet.out);
 
+    // 允许维护自己拥有角色卡的数值与法术/物品（从玩家可见 Item 合集复制 + 自动备份删除）
+    const rCopyPl = await runCli(FVTT_BIN, [
+      'actor', 'item', 'copy', '--actor', 'act-pc', '--pack', 'dnd5e.spells24', '--entry-name', 'Fireball', '--config', cfgPl, '--json'
+    ]);
+    assert.equal(rCopyPl.code, 0, rCopyPl.out);
+    const plCopiedId = JSON.parse(rCopyPl.stdout).created.id;
+    assert.ok(plCopiedId);
+
+    const rDelPl = await runCli(FVTT_BIN, [
+      'actor', 'item', 'delete', '--actor', 'act-pc', '--item', plCopiedId, '--config', cfgPl, '--json'
+    ]);
+    assert.equal(rDelPl.code, 0, rDelPl.out);
+    assert.equal(JSON.parse(rDelPl.stdout).verifiedGone, true);
+
+    // 严禁操作非本人拥有的 Actor
+    const rOtherCopy = await runCli(FVTT_BIN, [
+      'actor', 'item', 'copy', '--actor', 'act-npc', '--pack', 'dnd5e.spells24', '--entry-name', 'Fireball', '--config', cfgPl
+    ]);
+    assert.notEqual(rOtherCopy.code, 0);
+    assert.ok(rOtherCopy.out.includes('PL_ACTOR_NOT_FOUND_OR_NOT_OWNED'), rOtherCopy.out);
+
+    // 严禁读取隐藏合集与非 Item 合集
+    const rHiddenPack = await runCli(FVTT_BIN, [
+      'actor', 'item', 'copy', '--actor', 'act-pc', '--pack', 'world.gm-secret-items', '--entry-name', 'Fireball', '--config', cfgPl
+    ]);
+    assert.notEqual(rHiddenPack.code, 0);
+    assert.ok(rHiddenPack.out.includes('PL_PACK_HIDDEN'), rHiddenPack.out);
+
+    const rMonsterPack = await runCli(FVTT_BIN, [
+      'actor', 'item', 'copy', '--actor', 'act-pc', '--pack', 'dnd5e.monsters', '--entry-name', 'Dragon', '--config', cfgPl
+    ]);
+    assert.notEqual(rMonsterPack.code, 0);
+    assert.ok(rMonsterPack.out.includes('PL_PACK_FORBIDDEN'), rMonsterPack.out);
+
+    // 世界级建卡与传图仍为 GM 专属
     const rCreate = await runCli(FVTT_BIN, ['actor', 'create', '--name', 'Cheat', '--config', cfgPl]);
     assert.notEqual(rCreate.code, 0);
     assert.ok(rCreate.out.includes('PL_MODE_BLOCKED'), rCreate.out);
@@ -802,10 +868,6 @@ try {
     const rSetTok = await runCli(FVTT_BIN, ['actor', 'set-token', '--actor', 'act-pc', '--token-path', pngPath, '--config', cfgPl]);
     assert.notEqual(rSetTok.code, 0);
     assert.ok(rSetTok.out.includes('PL_MODE_BLOCKED'), rSetTok.out);
-
-    const rItemDel = await runCli(FVTT_BIN, ['actor', 'item', 'delete', '--actor', 'act-pc', '--item', 'itm-sword', '--config', cfgPl]);
-    assert.notEqual(rItemDel.code, 0);
-    assert.ok(rItemDel.out.includes('PL_MODE_BLOCKED'), rItemDel.out);
   });
 
   await test('E6b DM 模式下 fvtt actor set / item CRUD（copy/create/backup/delete + 回读）', async () => {

@@ -1,5 +1,6 @@
 import { runActorDomainCommand } from '../actor/index.ts';
 import { extractErrorMessage, isCliError } from '../core/errors.ts';
+import { CLI_VERSION } from '../core/version.ts';
 import { runActionCommand } from './action.ts';
 import { runActionsCommand, runUsesCommand } from './actions.ts';
 import { runActorsCommand } from './actors.ts';
@@ -25,7 +26,7 @@ import { runWatchCommand } from './watch.ts';
 function printDmHelp(): void {
   console.log(
     [
-      'FVTT Assistant · DM / 副 DM 薄 CLI（v1.1.1）',
+      `FVTT Assistant · DM / 副 DM 薄 CLI（v${CLI_VERSION}）`,
       '用法: fvtt-dm <subcommand> [options]',
       '',
       '备团 / 场景 / 布场（非战斗态可用）:',
@@ -70,7 +71,7 @@ export async function runDmCli(argv: string[]): Promise<number> {
     return 0;
   }
   if (sub === '-v' || sub === '--version') {
-    console.log('1.1.1');
+    console.log(CLI_VERSION);
     return 0;
   }
 

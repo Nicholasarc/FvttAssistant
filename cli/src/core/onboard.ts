@@ -5,12 +5,30 @@ import readline from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { runCheck } from './check.ts';
-import { type FvttMode } from './config.ts';
+import { DEFAULT_DM_CDP_PORT, DEFAULT_PL_CDP_PORT, parseFvttMode, type FvttMode } from './config.ts';
 import { CliError, extractErrorMessage, isCliError } from './errors.ts';
 import { executeLaunch, findChromeExecutable } from './launch.ts';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(THIS_DIR, '..', '..', '..');
+const CLI_ROOT = path.resolve(THIS_DIR, '..', '..');
+const REPO_ROOT = path.resolve(CLI_ROOT, '..');
+
+function resolveBundleSkillsDir(): string {
+  const defaultPath = path.join(REPO_ROOT, 'skills');
+  if (fs.existsSync(defaultPath)) return defaultPath;
+  const metaPath = path.join(CLI_ROOT, '.install-meta.json');
+  if (fs.existsSync(metaPath)) {
+    try {
+      const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8').replace(/^\uFEFF/, '')) as { skillsDir?: unknown };
+      if (typeof meta?.skillsDir === 'string' && meta.skillsDir.trim() && fs.existsSync(meta.skillsDir.trim())) {
+        return path.resolve(meta.skillsDir.trim());
+      }
+    } catch {
+      // Ignore invalid install metadata
+    }
+  }
+  return defaultPath;
+}
 
 function isValidHttpUrl(raw: string): boolean {
   if (!raw) return false;
@@ -156,9 +174,11 @@ export async function runOnboardCommand(argv: string[]): Promise<number> {
         else throw new CliError('ONBOARD_INVALID_MODE', `mode 只能是 dm/gm 或 pl: ${values.mode}`, 2);
       } else if (rl) {
         const ans = (await rl.question('您的身份？ DM（直接回车，默认） / PL 玩家（输入 PL）: ')).trim().toLowerCase();
-        mode = ans === 'p' || ans === 'pl' || ans === 'player' || ans === '玩家' ? 'pl' : 'gm';
+        if (ans === '' || ans === 'd' || ans === 'dm' || ans === 'gm' || ans === '1') mode = 'gm';
+        else if (ans === 'p' || ans === 'pl' || ans === 'player' || ans === '2' || ans === '玩家') mode = 'pl';
+        else throw new CliError('ONBOARD_INVALID_MODE', `未知身份选择: "${ans}"（请输入 dm 或 pl）`, 2);
       } else {
-        mode = String(existing?.mode ?? 'gm').toLowerCase() === 'pl' ? 'pl' : 'gm';
+        mode = parseFvttMode(existing?.mode, 'gm');
       }
       console.log(`本次身份: ${mode === 'pl' ? 'PL（玩家）' : 'DM（默认）'}`);
 
@@ -177,8 +197,8 @@ export async function runOnboardCommand(argv: string[]): Promise<number> {
       }
       console.log('');
 
-      // 2) 安装技能（若仓库 skills/ 存在）
-      const bundleSkills = path.join(REPO_ROOT, 'skills');
+      // 2) 安装技能（若仓库或安装元数据中的 skills/ 存在）
+      const bundleSkills = resolveBundleSkillsDir();
       if (values['skip-install']) {
         console.log('[2/5] 跳过技能安装（--skip-install）');
       } else if (!fs.existsSync(bundleSkills)) {
@@ -232,10 +252,18 @@ export async function runOnboardCommand(argv: string[]): Promise<number> {
       }
       out.targetUrl = urlIn;
 
-      const defaultPort = mode === 'pl' ? 9334 : 9333;
+      const defaultPort = mode === 'pl' ? DEFAULT_PL_CDP_PORT : DEFAULT_DM_CDP_PORT;
+      const roleExistingPort = mode === 'pl' ? out.plCdpPort : out.dmCdpPort;
+      const prevExistingPort = Number.parseInt(String(out.cdpPort ?? ''), 10);
+      const reusableExistingPort =
+        roleExistingPort ??
+        (Number.isFinite(prevExistingPort) &&
+        !((mode === 'pl' && prevExistingPort === DEFAULT_DM_CDP_PORT) || (mode === 'gm' && prevExistingPort === DEFAULT_PL_CDP_PORT))
+          ? prevExistingPort
+          : undefined);
       const portNum = values.port
         ? Number.parseInt(values.port, 10)
-        : Number.parseInt(String(out.cdpPort ?? defaultPort), 10);
+        : Number.parseInt(String(reusableExistingPort ?? defaultPort), 10);
       if (!Number.isFinite(portNum) || portNum < 1 || portNum > 65535) {
         throw new CliError('ONBOARD_INVALID_PORT', `cdpPort 不合法: ${String(values.port || out.cdpPort)}`, 2);
       }

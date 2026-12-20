@@ -1,16 +1,20 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { CliError } from './errors.ts';
 
 export type FvttMode = 'gm' | 'pl';
 export type CombatEngineMode = 'native';
+
+export const DEFAULT_DM_CDP_PORT = 9333;
+export const DEFAULT_PL_CDP_PORT = 9334;
 
 export interface RawFvttConfig {
   mode?: string;
   engine?: string;
   targetUrl?: string;
   cdpPort?: number | string;
+  dmCdpPort?: number | string;
+  plCdpPort?: number | string;
   cdpHost?: string;
   targetId?: string;
   profile?: string;
@@ -35,7 +39,36 @@ export interface FvttConfig {
   ledgerDir: string;
 }
 
-const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
+export function parseFvttMode(raw: unknown, defaultMode: FvttMode = 'gm'): FvttMode {
+  if (raw === undefined || raw === null) return defaultMode;
+  const s = String(raw).trim().toLowerCase();
+  if (!s) return defaultMode;
+  if (s === 'gm' || s === 'dm') return 'gm';
+  if (s === 'pl' || s === 'player') return 'pl';
+  throw new CliError(
+    'CONFIG_INVALID_MODE',
+    `非法模式 mode="${String(raw)}"（仅支持 gm/dm 或 pl/player，拒绝隐式降级）`,
+    2
+  );
+}
+
+export function resolveCdpPort(
+  raw: RawFvttConfig | null | undefined,
+  mode: FvttMode,
+  explicitPort?: number | string
+): number {
+  const rolePort = mode === 'pl' ? raw?.plCdpPort : raw?.dmCdpPort;
+  const fallback = mode === 'pl' ? DEFAULT_PL_CDP_PORT : DEFAULT_DM_CDP_PORT;
+  const hasExplicit = explicitPort !== undefined && explicitPort !== null && String(explicitPort).trim() !== '';
+  const portRaw = hasExplicit
+    ? explicitPort
+    : process.env.FVTT_CDP_PORT ?? rolePort ?? raw?.cdpPort ?? fallback;
+  const cdpPort = Number.parseInt(String(portRaw), 10);
+  if (!Number.isFinite(cdpPort) || cdpPort < 1 || cdpPort > 65535) {
+    throw new CliError('CONFIG_INVALID_PORT', `cdpPort 非法: ${String(portRaw)}`, 2);
+  }
+  return cdpPort;
+}
 
 export function findConfigPath(explicitPath?: string): string | null {
   if (explicitPath) {
@@ -47,17 +80,13 @@ export function findConfigPath(explicitPath?: string): string | null {
   if (envPath && fs.existsSync(envPath)) {
     return path.resolve(envPath);
   }
-  const starts = [process.cwd(), THIS_DIR];
-  for (const start of starts) {
-    if (!start) continue;
-    let dir = path.resolve(start);
-    while (true) {
-      const candidate = path.join(dir, '.fvtt-assistant.json');
-      if (fs.existsSync(candidate)) return candidate;
-      const parent = path.dirname(dir);
-      if (!parent || parent === dir) break;
-      dir = parent;
-    }
+  let dir = path.resolve(process.cwd());
+  while (true) {
+    const candidate = path.join(dir, '.fvtt-assistant.json');
+    if (fs.existsSync(candidate)) return candidate;
+    const parent = path.dirname(dir);
+    if (!parent || parent === dir) break;
+    dir = parent;
   }
   return null;
 }
@@ -86,8 +115,7 @@ export function loadConfig(options: {
     }
   }
 
-  const effModeRaw = (process.env.FVTT_MODE ?? raw.mode ?? 'gm').trim().toLowerCase();
-  const mode: FvttMode = effModeRaw === 'pl' ? 'pl' : 'gm';
+  const mode = parseFvttMode(process.env.FVTT_MODE ?? raw.mode, 'gm');
 
   const engineRaw = String(process.env.FVTT_COMBAT_ENGINE ?? process.env.FVTT_ENGINE ?? raw.engine ?? 'native')
     .trim()
@@ -103,7 +131,7 @@ export function loadConfig(options: {
   if (options.requireMode === 'pl' && mode !== 'pl') {
     throw new CliError(
       'PL_MODE_NOT_ACTIVE',
-      `当前配置不是 PL 模式（mode=${effModeRaw || 'gm'}）；请先运行 fvtt mode pl（或设置 FVTT_MODE=pl）。`
+      `当前配置不是 PL 模式（mode=${mode}）；请先运行 fvtt mode pl（或设置 FVTT_MODE=pl）。`
     );
   }
   if (options.requireMode === 'gm' && mode === 'pl') {
@@ -129,11 +157,7 @@ export function loadConfig(options: {
     throw new CliError('CONFIG_INVALID_URL', `targetUrl 不是合法 URL: ${targetUrl}`);
   }
 
-  const portRaw = process.env.FVTT_CDP_PORT ?? raw.cdpPort ?? 9333;
-  const cdpPort = Number.parseInt(String(portRaw), 10);
-  if (!Number.isFinite(cdpPort) || cdpPort < 1 || cdpPort > 65535) {
-    throw new CliError('CONFIG_INVALID_PORT', `cdpPort 非法: ${String(portRaw)}`);
-  }
+  const cdpPort = resolveCdpPort(raw, mode);
 
   const cdpHost = String(process.env.FVTT_CDP_HOST ?? raw.cdpHost ?? '127.0.0.1').trim() || '127.0.0.1';
   const targetId = String(process.env.FVTT_TARGET_ID ?? raw.targetId ?? '').trim() || null;

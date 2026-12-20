@@ -116,6 +116,7 @@ if (action === 'journal') {
   if (!j) {
     j = await JournalEntry.create({
       name: '【副DM】战斗账本 ' + l.battleId,
+      ownership: { default: 0 },
       pages: [{ name: '账本', type: 'text', text: { format: 1, content: html } }],
       flags: { world: { deputyLedgerJournal: c.id } }
     });

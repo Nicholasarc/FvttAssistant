@@ -141,7 +141,10 @@ async function session(q) {
     }
     if (q.phase === 'op' && !(hp(t).value > 0)) throw Error('DOWNED');
 
-    const saved = c.getFlag('world', 'deputyLedger')?.combatants?.[t.id];
+    const hasLocalLedgers = q && typeof q.__localLedgers === 'object' && q.__localLedgers !== null;
+    const saved = (hasLocalLedgers
+      ? (q.__localLedgers[c.id] ?? c.getFlag?.('world', 'deputyLedger'))
+      : (globalThis.__fvttDeputyLedgers?.[c.id] ?? c.getFlag?.('world', 'deputyLedger')))?.combatants?.[t.id];
     const same = saved?.state?.turnKey === c.round + ':' + c.turn;
 
     if (q.cost && !q.forceCost) {

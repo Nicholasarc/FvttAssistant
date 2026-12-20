@@ -9,7 +9,7 @@ import { loadConfig, type FvttConfig } from '../core/config.ts';
 import { CliError, extractErrorMessage, isCliError } from '../core/errors.ts';
 import { runActorsCommand as runDmActorsCommand } from '../dm/actors.ts';
 import { loadJsonObjectFromFileOrInline } from '../dm/guards.ts';
-import { runActorCommand as runPlActorCommand } from '../pl/actor.ts';
+import { runActorCommand as runPlActorCommand, runPlActorItemCommand } from '../pl/actor.ts';
 import { runTranslateCommand } from '../translate/index.ts';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -110,11 +110,11 @@ function printHelp(): void {
       'FVTT Assistant · 公用角色卡命令组（按 mode 自动执行 DM/PL 权限门禁，原生 CDP 直连）',
       '用法: fvtt actor <subcommand> [options]',
       '',
-      'DM & PL 共用（PL 模式自动收紧至仅本人 isOwner + 叙事白名单）:',
+      'DM & PL 共用（PL 模式严格限定仅本人 isOwner 的角色卡与玩家可见 Item 合集，禁改权限/系统字段）:',
       '  list         查看角色目录（DM: 全世界 + 异常标记；PL: 仅自己拥有的卡）',
       '  show         查看角色详情（DM: 精简战力卡；PL: 自己角色卡资料与物品）',
-      '  set          修改角色/物品字段（默认预演；PL 严守叙事白名单，禁改数值）',
-      '  item         内嵌物品管理（list | show | backup | copy | create | update | delete；PL 仅限查与改描述）',
+      '  set          修改角色/物品字段（默认预演 DIFF，确认后 --apply 写入回读；PL 仅限本人拥有卡）',
+      '  item         内嵌物品与法术管理（packs | list | show | backup | copy | create | update | delete；PL 仅限本人拥有卡）',
       '  make-token   离线裁切 512×512 圆环头像 PNG（依赖 Python Pillow，强制显式取景参数）',
       '  translate    离线 fvtt-Actor-*.json 汉化工具箱（等价于 fvtt translate）',
       '',
@@ -208,28 +208,9 @@ async function runItemCommand(cfg: FvttConfig, argv: string[]): Promise<number> 
   }
   const sub = subRaw.toLowerCase();
 
-  // PL Policy Gate: 仅允许 list / show / update（全部委托给经过严格防越权审计的 PL actor 模块）
+  // PL Policy Gate: 委托给经过防超游/仅本人 isOwner 审计的 PL actor item 模块
   if (cfg.mode === 'pl') {
-    if (sub === 'list') {
-      const cfgFlag = extractConfigFlag(rest);
-      const actorIdx = rest.indexOf('--actor');
-      const actorVal = actorIdx >= 0 ? rest[actorIdx + 1] : rest.find((x) => !x.startsWith('-'));
-      const forward = ['show'];
-      if (actorVal) forward.push('--actor', actorVal);
-      if (rest.includes('--json')) forward.push('--json');
-      if (cfgFlag) forward.push('--config', cfgFlag);
-      return await runPlActorCommand(forward);
-    }
-    if (sub === 'show') {
-      return await runPlActorCommand(['show', ...rest]);
-    }
-    if (sub === 'update' || sub === 'set') {
-      return await runPlActorCommand(['set', ...rest]);
-    }
-    throw new CliError(
-      'PL_MODE_BLOCKED',
-      `PL 模式下仅允许 item list / show / update（叙事描述白名单），禁止执行 item ${sub}！`
-    );
+    return await runPlActorItemCommand(argv);
   }
 
   // DM mode

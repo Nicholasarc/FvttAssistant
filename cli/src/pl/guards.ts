@@ -1,8 +1,9 @@
 import { CliError } from '../core/errors.ts';
 
 export const MAX_WRITE_TEXT_LENGTH = 20000;
+export const MAX_WRITE_JSON_LENGTH = 100000;
 
-export const ALLOWED_ACTOR_WRITE_FIELDS: readonly string[] = [
+export const NARRATIVE_ACTOR_FIELDS: readonly string[] = [
   'system.details.biography.value',
   'system.details.biography.public',
   'system.details.appearance',
@@ -21,15 +22,19 @@ export const ALLOWED_ACTOR_WRITE_FIELDS: readonly string[] = [
   'system.details.weight'
 ];
 
-export const ALLOWED_ITEM_WRITE_FIELDS: readonly string[] = ['system.description.value'];
+/**
+ * PL 模式允许玩家维护自己拥有（isOwner）的角色卡数值、法术准备与内嵌物品，
+ * 但严禁修改权限归属、系统元数据与原型污染路径（防止越权提权或损坏文档结构）。
+ */
+export const FORBIDDEN_PL_WRITE_PATH_SOURCE =
+  '^(?:ownership|permission|_id|folder|sort|_stats|prototypeToken\\.actorLink)(?:\\.|$)|(?:^|\\.)(?:__proto__|constructor|prototype)(?:\\.|$)';
 
-export const ALLOWED_ACTOR_WRITE_SET = new Set<string>(ALLOWED_ACTOR_WRITE_FIELDS);
-export const ALLOWED_ITEM_WRITE_SET = new Set<string>(ALLOWED_ITEM_WRITE_FIELDS);
+export const FORBIDDEN_PL_WRITE_PATH_RE = new RegExp(FORBIDDEN_PL_WRITE_PATH_SOURCE);
 
 export const COMMON_SHOW_FIELDS: readonly string[] = [
   'name',
   'img',
-  ...ALLOWED_ACTOR_WRITE_FIELDS,
+  ...NARRATIVE_ACTOR_FIELDS,
   'system.attributes.hp.value',
   'system.attributes.hp.max',
   'system.attributes.hp.temp',
@@ -41,32 +46,63 @@ export const COMMON_SHOW_FIELDS: readonly string[] = [
   'system.currency.cp'
 ];
 
-export function assertWriteAllowlist(isItem: boolean, patch: Record<string, unknown>): Record<string, string> {
+export function assertPlWritePatch(patch: Record<string, unknown>): Record<string, unknown> {
   const keys = Object.keys(patch);
   if (keys.length === 0) {
     throw new CliError('PL_EMPTY_PATCH', '没有要改的字段（用 --set 或 --patch-file）。');
   }
-  const allowSet = isItem ? ALLOWED_ITEM_WRITE_SET : ALLOWED_ACTOR_WRITE_SET;
-  const allowList = isItem ? ALLOWED_ITEM_WRITE_FIELDS : ALLOWED_ACTOR_WRITE_FIELDS;
-  const validated: Record<string, string> = {};
+  const validated: Record<string, unknown> = {};
 
   for (const k of keys) {
-    if (!allowSet.has(k)) {
+    const key = k.trim();
+    if (!key) {
+      throw new CliError('PL_BAD_PATCH', '字段路径不能为空。');
+    }
+    if (FORBIDDEN_PL_WRITE_PATH_RE.test(key)) {
       throw new CliError(
         'PL_FIELD_NOT_ALLOWED',
-        `字段 '${k}' 不在 PL 写白名单内（严禁修改 HP/AC/属性/法术位/资源/金钱/等级/状态/装备数值）。允许字段: ${allowList.join(', ')}`
+        `字段 '${key}' 为受保护的系统/权限路径，PL 模式严禁修改（ownership/permission/_id/folder/_stats 等）。`
       );
     }
     const v = patch[k];
-    if (typeof v !== 'string') {
-      throw new CliError('PL_BAD_VALUE', `白名单文本字段 '${k}' 只接受字符串。`);
+    if (typeof v === 'string') {
+      if (v.length > MAX_WRITE_TEXT_LENGTH) {
+        throw new CliError('PL_BAD_VALUE', `字段 '${key}' 文本过长(>${MAX_WRITE_TEXT_LENGTH})。`);
+      }
+      validated[key] = v;
+    } else if (typeof v === 'number') {
+      if (!Number.isFinite(v)) {
+        throw new CliError('PL_BAD_VALUE', `字段 '${key}' 数值非法。`);
+      }
+      validated[key] = v;
+    } else if (typeof v === 'boolean' || v === null) {
+      validated[key] = v;
+    } else if (typeof v === 'object') {
+      const serialized = JSON.stringify(v);
+      if (serialized.length > MAX_WRITE_JSON_LENGTH) {
+        throw new CliError('PL_BAD_VALUE', `字段 '${key}' JSON 数据过大(>${MAX_WRITE_JSON_LENGTH})。`);
+      }
+      validated[key] = v;
+    } else {
+      throw new CliError('PL_BAD_VALUE', `字段 '${key}' 值类型不支持。`);
     }
-    if (v.length > MAX_WRITE_TEXT_LENGTH) {
-      throw new CliError('PL_BAD_VALUE', `字段 '${k}' 内容过长(>${MAX_WRITE_TEXT_LENGTH})。`);
-    }
-    validated[k] = v;
   }
   return validated;
+}
+
+export function parsePlSetValue(rawVal: string): unknown {
+  if (rawVal === 'true') return true;
+  if (rawVal === 'false') return false;
+  if (rawVal === 'null') return null;
+  if (/^-?\d+(\.\d+)?$/.test(rawVal)) return Number(rawVal);
+  if ((rawVal.startsWith('{') && rawVal.endsWith('}')) || (rawVal.startsWith('[') && rawVal.endsWith(']'))) {
+    try {
+      return JSON.parse(rawVal);
+    } catch {
+      return rawVal;
+    }
+  }
+  return rawVal;
 }
 
 export function truncateOneLine(s: string | null | undefined, maxLen = 160): string {

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { CdpSession } from '../core/cdp.ts';
+import { loadLocalLedgers } from './ledger-mirror.ts';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const BROWSER_DIR = path.join(THIS_DIR, 'browser');
@@ -22,7 +23,8 @@ export type DmSnippetName =
   | 'scene'
   | 'token'
   | 'journal'
-  | 'plutonium';
+  | 'plutonium'
+  | 'dialog';
 
 const cache = new Map<string, string>();
 
@@ -62,7 +64,13 @@ export async function runDmSnippet<T = unknown>(
     parts.push(getDeputyLibSource());
   }
   parts.push(readBrowserFile(`${name}.js`));
-  return await session.evaluateAuditedAsync<T>(parts.join('\n'), arg, options.timeoutMs ?? 30000);
+  const needsLocalLedgers = Boolean(options.withLib || name === 'state');
+  let effectiveArg = arg;
+  if (needsLocalLedgers && session.config?.ledgerDir && arg.__localLedgers === undefined) {
+    const battleHint = typeof arg.battleId === 'string' && arg.battleId.trim() ? arg.battleId.trim() : undefined;
+    effectiveArg = { ...arg, __localLedgers: loadLocalLedgers(session.config, battleHint) };
+  }
+  return await session.evaluateAuditedAsync<T>(parts.join('\n'), effectiveArg, options.timeoutMs ?? 30000);
 }
 
 export async function runDmSessionOp<T = unknown>(
@@ -71,5 +79,10 @@ export async function runDmSessionOp<T = unknown>(
   timeoutMs = 30000
 ): Promise<T> {
   const body = `${getSessionScriptSource()}\nreturn await session(arg);`;
-  return await session.evaluateAuditedAsync<T>(body, query, timeoutMs);
+  let effectiveQuery = query;
+  if (session.config?.ledgerDir && query.__localLedgers === undefined) {
+    const battleHint = typeof query.battle === 'string' && query.battle.trim() ? query.battle.trim() : undefined;
+    effectiveQuery = { ...query, __localLedgers: loadLocalLedgers(session.config, battleHint) };
+  }
+  return await session.evaluateAuditedAsync<T>(body, effectiveQuery, timeoutMs);
 }

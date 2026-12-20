@@ -8,11 +8,11 @@
 ## 一、直接发给朋友的复制文案
 
 ```text
-我发给你一个 fvtt-assistant-1.0.1.tgz 安装包。
+我发给你一个 fvtt-assistant-<version>.tgz 安装包（把 <version> 换成实际文件名版本）。
 请在你的工作区打开你的 AI Agent（Claude Code / Codex / Cursor / Antigravity 都行），把下面这段话直接发给它：
 
 ---
-帮我安装并配置好本地的 fvtt-assistant-1.0.1.tgz（路径：<填文件所在路径>）：
+帮我安装并配置好本地的 fvtt-assistant-<version>.tgz（路径：<填文件所在路径>）：
 1. 先检查本机 Node.js 版本是否 >= 24（不足或未安装就帮我用 winget install -e --id OpenJS.NodeJS.LTS 安装并刷新环境），确认本机有 Chrome。不要安装可选的 5E 不全书或 Python Pillow。
 2. 运行 `npm i -g "<.tgz 路径>"`，然后跑 `fvtt --version` 确认全局 CLI 可用。
 3. 问我两个问题：① 这次我当 DM 还是 PL（玩家）？ ② Foundry 游戏页的完整网址是什么？
@@ -37,11 +37,11 @@ node -v
 
 ### Step 2：一行安装全局 CLI（含内置 4 个 Skill）
 ```powershell
-npm i -g "<path-to>\fvtt-assistant-1.0.1.tgz"
+npm i -g "<path-to>\fvtt-assistant-<version>.tgz"
 fvtt --version
 ```
 - 零网络依赖下载，约 1 秒完成；自动注册 `fvtt`、`fvtt-dm`、`fvtt-pl`。
-- 若朋友已加入私有仓库 Collaborator，也支持：`npm i -g git+ssh://git@github.com/Nicholasarc/FvttAssistant.git#v1.0.1`。
+- 若朋友已加入私有仓库 Collaborator，也支持：`npm i -g git+ssh://git@github.com/Nicholasarc/FvttAssistant.git#v<version>`（把 `<version>` 换为实际 tag）。
 
 ### Step 3：向用户确认 2 项信息
 1. 身份：**PL（玩家）** 还是 **DM（地下城主）**？

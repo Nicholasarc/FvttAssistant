@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { parseArgs } from 'node:util';
 import { CdpSession, type CdpTargetInfo } from './cdp.ts';
-import { findConfigPath, type FvttConfig, type FvttMode, type RawFvttConfig } from './config.ts';
+import { findConfigPath, parseFvttMode, resolveCdpPort, type FvttConfig, type FvttMode, type RawFvttConfig } from './config.ts';
 import { CliError, extractErrorMessage, isCliError } from './errors.ts';
 
 export type CheckStatus = 'PASS' | 'WARN' | 'FAIL' | 'SKIP' | 'INFO';
@@ -207,16 +207,23 @@ export async function runCheck(opts: CheckOptions = {}): Promise<CheckReport> {
   if (raw) {
     targetUrl = String(process.env.FVTT_TARGET_URL ?? raw.targetUrl ?? '').trim();
     cdpHost = String(process.env.FVTT_CDP_HOST ?? raw.cdpHost ?? '127.0.0.1').trim() || '127.0.0.1';
-    const portRaw = process.env.FVTT_CDP_PORT ?? raw.cdpPort ?? 9333;
-    cdpPort = Number.parseInt(String(portRaw), 10);
     profile = String(process.env.FVTT_PROFILE ?? raw.profile ?? 'foundry').trim() || 'foundry';
-    const modeRaw = String(process.env.FVTT_MODE ?? raw.mode ?? 'gm').trim().toLowerCase();
     targetId = String(process.env.FVTT_TARGET_ID ?? raw.targetId ?? '').trim() || null;
 
-    if (modeRaw !== 'gm' && modeRaw !== 'pl') {
-      add('配置', 'FAIL', `mode 只能是 gm 或 pl: ${modeRaw}`);
-    } else {
-      mode = modeRaw;
+    let modeValid = false;
+    try {
+      mode = parseFvttMode(process.env.FVTT_MODE ?? raw.mode, 'gm');
+      modeValid = true;
+    } catch (err) {
+      add('配置', 'FAIL', err instanceof Error ? err.message : String(err));
+    }
+
+    let portValid = false;
+    try {
+      cdpPort = resolveCdpPort(raw, mode);
+      portValid = true;
+    } catch (err) {
+      add('配置', 'FAIL', err instanceof Error ? err.message : String(err));
     }
 
     let urlValid = false;
@@ -234,9 +241,7 @@ export async function runCheck(opts: CheckOptions = {}): Promise<CheckReport> {
       add('配置', 'FAIL', `配置里缺少 targetUrl: ${cfgPath ?? '(env)'}`);
     } else if (!urlValid) {
       add('配置', 'FAIL', `targetUrl 不是合法的 http(s) 绝对地址: ${targetUrl}`);
-    } else if (!Number.isFinite(cdpPort) || cdpPort < 1 || cdpPort > 65535) {
-      add('配置', 'FAIL', `cdpPort 不合法: ${String(portRaw)}`);
-    } else if (modeRaw === 'gm' || modeRaw === 'pl') {
+    } else if (portValid && modeValid) {
       configValid = true;
       add('配置', 'PASS', `targetUrl=${targetUrl}  cdp=${cdpHost}:${cdpPort}  profile=${profile}  mode=${mode}  (${cfgPath ?? 'env'})`);
       if (!/\/game(\/|$|\?)/.test(targetUrl)) {

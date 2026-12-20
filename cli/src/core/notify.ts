@@ -22,10 +22,15 @@ export function sendDesktopPopup(opts: DesktopPopupOptions): void {
   if (!fs.existsSync(WIN_NOTIFY_SCRIPT)) return;
 
   try {
-    const titleB64 = Buffer.from(opts.title, 'utf8').toString('base64');
-    const bodyB64 = Buffer.from(opts.body, 'utf8').toString('base64');
-    const tagB64 = Buffer.from(opts.tag, 'utf8').toString('base64');
-    const matchTitleB64 = opts.matchTitle ? Buffer.from(opts.matchTitle, 'utf8').toString('base64') : '';
+    const titleStr = String(opts.title ?? '');
+    const bodyStr = String(opts.body ?? '');
+    const tagStr = String(opts.tag ?? 'FVTT Assistant');
+    const kindStr: DesktopPopupOptions['kind'] =
+      opts.kind === 'my_turn' || opts.kind === 'on_deck' || opts.kind === 'info' ? opts.kind : 'info';
+    const titleB64 = Buffer.from(titleStr, 'utf8').toString('base64');
+    const bodyB64 = Buffer.from(bodyStr, 'utf8').toString('base64');
+    const tagB64 = Buffer.from(tagStr, 'utf8').toString('base64');
+    const matchTitleB64 = opts.matchTitle ? Buffer.from(String(opts.matchTitle), 'utf8').toString('base64') : '';
     const durationMs = String(opts.durationMs ?? 30000);
 
     const psArgs = [
@@ -44,7 +49,7 @@ export function sendDesktopPopup(opts: DesktopPopupOptions): void {
       '-TagB64',
       tagB64,
       '-Kind',
-      opts.kind,
+      kindStr,
       '-DurationMs',
       durationMs
     ];

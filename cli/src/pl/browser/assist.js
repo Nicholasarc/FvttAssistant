@@ -72,20 +72,7 @@ function extractActorCapability(actor) {
     return false;
   }
 
-  function isSpellUsable(item) {
-    if (item?.type !== 'spell') return true;
-    const prep = item.system?.preparation;
-    const levelVal = Number(item.system?.level ?? 0);
-    if (levelVal === 0) return true;
-    const mode = prep?.mode ?? item.system?.method;
-    if (mode === 'always' || mode === 'innate' || mode === 'atwill' || mode === 'pact' || mode === 'ritual') {
-      return true;
-    }
-    if (typeof prep?.prepared === 'boolean') return prep.prepared;
-    if (typeof item.system?.prepared === 'boolean') return item.system.prepared;
-    if (item.system?.prepared === 1 || item.system?.prepared === 2) return true;
-    return true;
-  }
+  // isSpellUsable 由 cli/src/core/browser/spell-rules.js 单源注入，兼容 dnd5e 4.x 与 5.x 数值准备枚举。
 
   function collectActivationTypes(item) {
     const types = new Set();
@@ -207,7 +194,8 @@ const STATE_KEY = Symbol.for('fvtt.pl.assist.v1');
 const MAX_QUEUE_LEN = 512;
 const LEASE_MS = 20000;
 const DEBOUNCE_MS = 60;
-const TRACKED_FEATURE_RE = /黑暗强运|dark one.?s own luck|秘法回流|magical cunning|action surge|动作如潮|second wind|回气|channel divinity|引导神力/i;
+const PANEL_EXCLUDED_ITEM_TYPES = new Set(['consumable', 'loot', 'container', 'backpack', 'spell']);
+const MAX_PANEL_RESOURCES = 6;
 const CUNNING_RE = /秘法回流|magical cunning/i;
 
 function formatSlotLabel(key) {
@@ -228,12 +216,24 @@ if (state && state.owner !== arg?.owner) {
   throw new Error('PL_ALREADY_RUNNING');
 }
 
+function makeEpochId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
 if (!state) {
   const boundIds = Array.isArray(arg?.ids) ? arg.ids.map(String) : [];
   const hooks = [];
   const nextState = {
     owner: arg.owner,
-    epoch: crypto.randomUUID(),
+    epoch: makeEpochId(),
     seq: 0,
     queue: [],
     dropped: 0,
@@ -326,12 +326,18 @@ if (!state) {
       .map(([key, val]) => [key, Number.isFinite(val?.value) ? Number(val.value) : null, Number(val.max)]);
 
     const resources = [];
+    const panelResources = [];
     for (const item of actor?.items ?? []) {
       const uses = item?.system?.uses;
       const max = Number(uses?.max);
       if (Number.isFinite(max) && max > 0) {
         const value = uses?.value ?? Math.max(0, max - (Number(uses?.spent) || 0));
-        resources.push([String(item.name ?? ''), value, max]);
+        const itemName = String(item.name ?? '');
+        resources.push([itemName, value, max]);
+        const itemType = String(item?.type ?? '').toLowerCase();
+        if (!PANEL_EXCLUDED_ITEM_TYPES.has(itemType) && panelResources.length < MAX_PANEL_RESOURCES) {
+          panelResources.push([itemName, value, max]);
+        }
       }
     }
 
@@ -356,6 +362,7 @@ if (!state) {
       slots,
       pact: Number(pact?.max) > 0 ? (Number.isFinite(pact?.value) ? Number(pact.value) : null) : null,
       resources,
+      panelResources,
       x: Number.isFinite(doc.x) ? doc.x : null,
       y: Number.isFinite(doc.y) ? doc.y : null,
       effects: activeEffects.map((effect) => String(effect.name ?? '')),
@@ -486,10 +493,8 @@ if (!state) {
       if (row.slots.length > 0) {
         lines.push('法术位 ' + row.slots.map(([k, v, m]) => `${formatSlotLabel(k)} ${v ?? '?'}/${m}`).join(' · '));
       }
-      for (const [name, value, max] of row.resources) {
-        if (TRACKED_FEATURE_RE.test(name)) {
-          lines.push(`${name} ${value}/${max}`);
-        }
+      for (const [name, value, max] of row.panelResources ?? row.resources) {
+        lines.push(`${name} ${value}/${max}`);
       }
       if (row.focus) {
         lines.push(`维持 ${row.focus}，受伤后核对专注`);

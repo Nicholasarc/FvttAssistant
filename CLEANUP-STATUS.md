@@ -1,6 +1,6 @@
-# FVTT Assistant · CLI 化与本机 Skill 清理现状
+# FVTT Assistant · CLI 化与本机 Skill 清理现状（历史里程碑存档）
 
-> 更新时间：2026-12-20（v0.7.0 方案 1 收束已完成）
+> 存档时间：2026-12-20（记录 v0.7.0 收束状态；后续 v1.0.0 已彻底移除外部 `arcanedesk-cli` 并完成 100% 原生 CDP 战斗引擎，当前状态以 [README.md](README.md) 与 [CHANGELOG.md](CHANGELOG.md) 为准）
 
 ---
 
@@ -25,7 +25,7 @@
   - DM 模式支持原生 CDP `Actor.create` / `FilePicker.upload`（带 `requestId` 幂等防重）与完整内嵌 Item CRUD。
 - **离线人物卡汉化**：`fvtt translate <extract|apply|compare|lookup|passage|glossary>`（共享 `cli/src/core/corpus.ts`，硬锁 `class/subclass/race/background`）。
 - **DM / 副 DM 补齐**：`fvtt-dm plutonium <candidates|statblock|import>`、`fvtt-dm scene grid-preview`、`fvtt-dm rules --local/--content`、`fvtt-dm effect templates / --template`。
-- **战斗引擎解耦边界**：所有剩余外部 `arcanedesk-cli` 战斗委托已收口至 `cli/src/core/combat-engine.ts` 接口，下一阶段只需实现原生战斗引擎即可彻底脱离 `arcanedesk-cli`。
+- **战斗引擎解耦边界（v0.7.0 时点；已于 v1.0.0 彻底完成）**：当时外部战斗委托已收口至 `cli/src/core/combat-engine.ts`，随后在 v1.0.0 中已实现 `cli/src/core/native-combat.ts` 并完全移除外部依赖。
 
 ---
 
