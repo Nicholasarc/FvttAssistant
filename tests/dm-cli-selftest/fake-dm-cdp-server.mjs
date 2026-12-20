@@ -281,10 +281,37 @@ export class FakeDmCdpServer {
       const items = (a.items || []).map((it) =>
         makeItemObj({ ...it, _ownerTokenId: tokenRaw?.id ?? null, _ownerName: tokenRaw?.name ?? a.name })
       );
+      const proto = {
+        name: a.prototypeToken?.name || a.name,
+        width: a.prototypeToken?.width ?? 1,
+        height: a.prototypeToken?.height ?? 1,
+        actorLink: a.prototypeToken?.actorLink ?? (a.type === 'character'),
+        disposition: a.prototypeToken?.disposition ?? (a.type === 'character' ? 1 : -1),
+        hidden: a.prototypeToken?.hidden ?? false,
+        texture: { src: a.prototypeToken?.texture?.src || 'icons/svg/mystery-man.svg' },
+        toObject() {
+          // 刻意像真实 Foundry v13 一样不带 actorId，用来验证 token spawn 必须通过 getTokenDocument 绑定
+          return {
+            name: this.name,
+            width: this.width,
+            height: this.height,
+            actorLink: this.actorLink,
+            disposition: this.disposition,
+            hidden: this.hidden,
+            texture: { ...this.texture }
+          };
+        }
+      };
       const actorObj = {
         id: a.id,
         name: a.name,
         type: a.type || 'npc',
+        folder: a.folder ? { name: a.folder } : null,
+        prototypeToken: proto,
+        async getTokenDocument(overrides = {}) {
+          const merged = { ...proto.toObject(), actorId: a.id, ...overrides };
+          return { toObject: () => ({ ...merged }) };
+        },
         isToken: !!tokenRaw && !tokenRaw.actorLink,
         token: tokenRaw ? { id: tokenRaw.id } : null,
         get flags() { return a.flags; },
@@ -299,6 +326,8 @@ export class FakeDmCdpServer {
             get movement() { return a.movement || { walk: 30 }; },
             get death() { return a.death; }
           },
+          get details() { return a.details || {}; },
+          get traits() { return a.traits || {}; },
           get spells() { return a.spells || {}; },
           get abilities() { return a.abilities || {}; }
         },
@@ -472,6 +501,7 @@ export class FakeDmCdpServer {
         get actorId() { return raw.actorId; },
         get actorLink() { return !!raw.actorLink; },
         get disposition() { return raw.disposition ?? 0; },
+        get hidden() { return !!raw.hidden; },
         get x() { return raw.x; },
         get y() { return raw.y; },
         get width() { return raw.width ?? 1; },
@@ -510,11 +540,28 @@ export class FakeDmCdpServer {
     const sceneObj = {
       get id() { return st.scene.id; },
       get name() { return st.scene.name; },
-      get grid() { return { type: st.scene.gridType ?? 1, size: st.scene.gridSize ?? 100 }; },
+      get active() { return true; },
+      get isActive() { return true; },
+      get background() { return { src: st.scene.background || null }; },
+      get grid() { return { type: st.scene.gridType ?? 1, size: st.scene.gridSize ?? 100, distance: st.scene.gridDistance ?? 5, units: 'ft' }; },
       get dimensions() {
+        const rect = st.scene.rect || { x: 0, y: 0, width: 3000, height: 3000 };
         return {
-          sceneRect: st.scene.rect || { x: 0, y: 0, width: 3000, height: 3000 }
+          size: st.scene.gridSize ?? 100,
+          distance: st.scene.gridDistance ?? 5,
+          units: 'ft',
+          width: rect.x + rect.width,
+          height: rect.y + rect.height,
+          sceneX: rect.x,
+          sceneY: rect.y,
+          sceneWidth: rect.width,
+          sceneHeight: rect.height,
+          sceneRect: rect
         };
+      },
+      get walls() {
+        syncIn();
+        return makeCollection(st.scene.walls || []);
       },
       get tokens() {
         syncIn();
@@ -529,8 +576,9 @@ export class FakeDmCdpServer {
           for (const u of updates) {
             const raw = st.tokens.find((t) => t.id === u._id);
             if (raw) {
-              if (u.x !== undefined) raw.x = u.x;
-              if (u.y !== undefined) raw.y = u.y;
+              for (const k of ['x', 'y', 'name', 'width', 'height', 'disposition', 'hidden', 'elevation']) {
+                if (u[k] !== undefined) raw[k] = u[k];
+              }
             }
           }
           syncOut();
@@ -548,12 +596,47 @@ export class FakeDmCdpServer {
           syncOut();
           return created;
         }
+        if (type === 'Token') {
+          const created = [];
+          for (const d of docs) {
+            const raw = {
+              id: 'tok-' + crypto.randomBytes(4).toString('hex'),
+              actorId: d.actorId || null,
+              name: d.name || '',
+              actorLink: !!d.actorLink,
+              disposition: d.disposition ?? 0,
+              hidden: !!d.hidden,
+              x: Number(d.x ?? 0),
+              y: Number(d.y ?? 0),
+              width: Number(d.width ?? 1),
+              height: Number(d.height ?? 1),
+              elevation: Number(d.elevation ?? 0)
+            };
+            st.tokens.push(raw);
+            created.push(getTokenDoc(raw.id));
+          }
+          syncOut();
+          return created;
+        }
+        return [];
+      },
+      async deleteEmbeddedDocuments(type, ids) {
+        if (type === 'Token') {
+          st.tokens = st.tokens.filter((t) => !ids.includes(t.id));
+          syncOut();
+          return ids;
+        }
         return [];
       }
     };
 
     const canvasObj = {
       scene: sceneObj,
+      get dimensions() { return sceneObj.dimensions; },
+      async pan(opts) {
+        st.lastPan = opts;
+        syncOut();
+      },
       grid: {
         get size() { return st.scene.gridSize || 100; },
         measurePath(pts) {
@@ -589,23 +672,44 @@ export class FakeDmCdpServer {
         const raw = st.combats.find((c) => c.id === st.viewedCombatId) || st.combats.find((c) => c.active);
         return makeCombatObj(raw);
       },
+      get actors() {
+        syncIn();
+        return makeCollection(Object.keys(st.actors || {}).map((id) => makeActorObj(id)));
+      },
+      get scenes() {
+        const col = makeCollection([sceneObj]);
+        col.active = sceneObj;
+        col.viewed = sceneObj;
+        return col;
+      },
       get messages() {
         syncIn();
         return makeCollection(st.messages || []);
       },
       get journal() {
-        const list = (st.journals || []).map((j) => ({
-          ...j,
-          getFlag: (scope, key) => j.flags?.[scope]?.[key],
-          pages: [
-            {
-              async update(patch) {
-                if (patch['text.content']) j.content = patch['text.content'];
-                syncOut();
+        syncIn();
+        const list = (st.journals || []).map((j) => {
+          const pages = (j.pages && j.pages.length ? j.pages : [{ id: 'pg-0', name: 'Page', type: 'text', text: { content: j.content || '' } }]).map((p) => ({
+            ...p,
+            async update(patch) {
+              if (patch['text.content'] !== undefined) {
+                p.text = { ...(p.text || {}), content: patch['text.content'] };
+                j.content = patch['text.content'];
               }
+              if (patch.name !== undefined) p.name = patch.name;
+              syncOut();
             }
-          ]
-        }));
+          }));
+          return {
+            ...j,
+            getFlag: (scope, key) => j.flags?.[scope]?.[key],
+            pages: makeCollection(pages),
+            async delete() {
+              st.journals = (st.journals || []).filter((x) => x.id !== j.id);
+              syncOut();
+            }
+          };
+        });
         return makeCollection(list);
       },
       modules: {
@@ -742,7 +846,13 @@ export class FakeDmCdpServer {
     const JournalEntryClass = {
       async create(payload) {
         st.journals = st.journals || [];
-        const j = { id: 'jrn-' + crypto.randomBytes(4).toString('hex'), ...payload };
+        const pages = (payload.pages || []).map((p, idx) => ({
+          id: p.id || `pg-${idx}-${crypto.randomBytes(2).toString('hex')}`,
+          name: p.name || 'Page',
+          type: p.type || 'text',
+          text: p.text || { format: 1, content: '' }
+        }));
+        const j = { id: 'jrn-' + crypto.randomBytes(4).toString('hex'), ownership: { default: 0 }, ...payload, pages };
         st.journals.push(j);
         syncOut();
         return j;
@@ -828,6 +938,12 @@ export class FakeDmCdpServer {
     if (method === 'Page.bringToFront') {
       this.stats.bringToFrontCalls++;
       sendWsText(socket, JSON.stringify({ id, result: {} }));
+      return;
+    }
+    if (method === 'Page.captureScreenshot') {
+      // 1x1 valid PNG
+      const tinyPng = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+      sendWsText(socket, JSON.stringify({ id, result: { data: tinyPng } }));
       return;
     }
     if (method !== 'Runtime.evaluate') {

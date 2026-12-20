@@ -4,7 +4,7 @@
 全部基于 **Foundry 13.x + dnd5e 5.x + midi-qol 13.x** 实测整理（基线：Foundry 13.351 / dnd5e 5.3.3 / midi-qol 13.0.63 / arcanedesk-cli 0.3.1，2026-12-19）；PL 模式在 v0.4.4 完成真实非 GM 玩家账号全链路实测与防越权/防超游加固（详见 [PL-MODE.md](PL-MODE.md)）。
 
 > **每次会话启动先问身份**：agent 会先问「这次您是 DM（默认）还是 PL（玩家）？」，未回答按 DM。用户可直接运行顶层命令 `fvtt mode`（交互菜单选择进入 DM/PL），或 `fvtt mode dm` / `fvtt mode pl`（兼容脚本：`skills\fvtt-onboarding\scripts\fvtt-mode.ps1 -Mode dm|pl`）；每次启动重新问。
-> **统一薄 CLI**：`fvtt`（顶层入口，`mode` / `dm` / `pl`）、`fvtt-dm`（DM/副 DM 14 个战斗与账本子命令）、`fvtt-pl`（PL 玩家防超游子命令）；全部零第三方依赖（Node 24 原生 TS）、直连 CDP 单 WebSocket 复用，并保留原 PowerShell 技能脚本兼容。
+> **统一薄 CLI**：`fvtt`（顶层入口，`mode` / `dm` / `pl`）、`fvtt-dm`（DM/副 DM 19 个备团/布场/战斗/账本子命令）、`fvtt-pl`（PL 玩家防超游子命令）；全部零第三方依赖（Node 24 原生 TS）、直连 CDP 单 WebSocket 复用，并保留原 PowerShell 技能脚本兼容。
 > **维护 / 二次开发先看 [MAINTAINING.md](MAINTAINING.md)**：源 = 仓库 `skills\`；运行时安装副本（本机 `D:\DND\5E\.agents\skills\fvtt-*`）**只在发布新版本时由 `release.ps1` 自动更新**，skill 使用期间不复制；`build.ps1` 校验/打包；测试入口与已知缺口都在里面。
 >
 > **新用户先看 [ONBOARDING.md](ONBOARDING.md)**：需要你准备什么（FVTT 网址、一个给 agent 用的 GM 账号……）、怎么一键接入、体检怎么看。或直接在包目录跑 `pwsh -File onboard.ps1`（它也会先问身份）。
@@ -108,6 +108,16 @@ pwsh -File .\onboard.ps1
 - **PL 模式（v0.4.4 已在真实非 GM 玩家账号完成全链路实测 + 离线回归全绿）**：严格由插件自身实施 `mode=pl` 隔离、强制非 GM、防超游读遮罩（过滤 `hidden=true` 与非 OBSERVER 敌方精确 HP/AC）与写白名单（仅允许叙事/外貌/物品描述文本）。一键执行仅覆盖 `execution=immediate` 动作；模板/AoE、移动、反应需玩家手动。详见 `PL-MODE.md`。
 
 ## 版本
+
+v0.6.1 — 2026-12-20。DM 薄 CLI 补齐战前 / 备团与快速布场层（新增 5 个子命令，总计 19 个子命令）+ `fvtt-encounter-design` 快速布场两档规范重构（均在真实 Foundry `13.351` / `dnd5e 5.3.3` + 干净子代理全链路实测通过）：
+- **战前 / 快速布场 5 个新子命令（零临时 `.js`、单 CDP WS 直连）**：
+  - `fvtt-dm scene [show|list|capture] [--ascii]`：非战斗态读取场景尺寸、统一 0-based 可玩格网范围（兼容 `sceneRect` 偏移）、已有 Token、墙体数、紧凑 ASCII 格网图与 CDP 原生 `Page.captureScreenshot` 截屏。
+  - `fvtt-dm actors [list|show]`：紧凑角色/怪物目录（46 个 Actor 仅 ~3.4KB，替代 600KB+ 原始 JSON 拉取），内置 2024 CR→XP 与自动异常标记（`hp_gt_max` / `huge_temp_hp` / `extreme_ability` / `zero_speed` / `test_name` / `hp_max_zero` / `no_items` / `no_activities`），支持 `--type` / `--folder` / `--min-cr` / `--max-cr` / `--search` / `--anomalies-only` 与精简战力卡 `show`。
+  - `fvtt-dm token <list|spawn|update|remove|validate>`：防呆批量部署与校验——内部使用 `await actor.getTokenDocument(overrides)` 并强制写入 `actorId`（彻底杜绝 `prototypeToken.toObject()` 漏 `actorId` 的空壳 Token 返工），写入前自动校验越界与新旧重叠、提示跨墙，写入后自动回读验收并打印一键 `ROLLBACK` 命令。
+  - `fvtt-dm encounter budget`：内置 2024 DMG 预算与 CR→XP 表（无多怪倍数），支持纯离线快算与直连读取队伍血量/怪物异常预警（`PARTY_WOUNDED` / `LOW_HP_PC` / `ACTION_ECONOMY`）。
+  - `fvtt-dm journal <list|create|update|delete>`：默认仅 GM 可见（`ownership.default=0`），支持纯文本/简易 Markdown 自动转 HTML；`fvtt-dm state` 非战斗态附带 `scene`/`actors` 引导提示。
+- **Skill 规范重构与防过度交付**：`fvtt-encounter-design/SKILL.md` 拆分为「快速布场（默认 4 步、严禁主动写 GM 日志/本地 `.md`/Pillow 标注图/临时 `.js`）」与「完整遭遇设计」，删除 `prototypeToken.toObject()` 坑示例并全局统一 0-based `(col, row)` 坐标；同步更新 `fvtt-deputy-dm` 与 `fvtt-combat-dm`。
+- **离线回归 + 真机实测**：`dm-cli.test.ts` 新增 `D14a`–`D14e` 后 **34 passed**、`pl-cli.test.ts` **53 passed**、`session.test.cjs` **PASS**；真实 Foundry 46-Actor 场景以干净子代理按原话实测布场（8 条命令、0 个 `.js`、0 返工、~1 分 52 秒 / ~257K total tokens，较改造前 ~10 分钟 / 10–13M tokens 降耗约 98%）。
 
 v0.6.0 — 2026-12-20。DM 侧统一薄 CLI（`fvtt-dm`）全面收敛 + 顶层模式选择命令（`fvtt mode`）+ PL 模式常态待机与施法红线增强（均在真实 Foundry `13.351` / `dnd5e 5.3.3` / `Midi-QOL 13.0.63` / `DAE 13.0.28` 上全链路实测通过）：
 - **顶层身份与模式选择命令（`fvtt mode`）**：支持交互终端菜单选择进入 DM（默认）或 PL 模式，也支持 `fvtt mode dm|pl|show`、`--interactive`、`--config`、`--json`，非交互终端安全输出当前模式不挂起。

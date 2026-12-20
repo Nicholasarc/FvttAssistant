@@ -6,12 +6,12 @@ import { runPlCli } from '../src/pl/index.ts';
 function printRootHelp(): void {
   console.log(
     [
-      'FVTT Assistant CLI (v0.6.0)',
+      'FVTT Assistant CLI (v0.6.1)',
       '用法: fvtt <group> <subcommand> [options]',
       '',
       '命令组:',
       '  mode       选择或切换本次进入的模式（交互菜单 / fvtt mode dm | pl | show）',
-      '  dm         DM / 副 DM 战斗与工具薄 CLI（等价于 fvtt-dm；state / actions / uses / session / watch / ledger / move / action / run / template / aoe / manual / effect / rules）',
+      '  dm         DM / 副 DM 备团与战斗薄 CLI（等价于 fvtt-dm；scene / actors / token / encounter / journal / state / actions / uses / session / watch / ledger / move / action / run / template / aoe / manual / effect / rules）',
       '  pl         PL（玩家）模式薄 CLI（等价于 fvtt-pl；status / actor / cast-prompt / prefs / watch / recommend / execute）',
       '',
       '示例:',
@@ -28,7 +28,7 @@ if (!group || group === '-h' || group === '--help' || group === 'help') {
   printRootHelp();
   process.exitCode = 0;
 } else if (group === '-v' || group === '--version') {
-  console.log('0.6.0');
+  console.log('0.6.1');
   process.exitCode = 0;
 } else if (group === 'mode' || group === 'enter' || group === 'select') {
   process.exitCode = await runModeCommand(rest);

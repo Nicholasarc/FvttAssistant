@@ -16,6 +16,7 @@ description: 在 Foundry VTT（dnd5e + Midi-QOL）里协助战斗的通用流程
 - **优先使用统一 Node 24/TS 薄 CLI**：`fvtt-dm`（或 `fvtt dm`；免 PATH 兜底：`node <s>\fvtt-dm.mjs`），直连 CDP 单 WebSocket 复用、零临时 `.js` 文件、`Hooks.on` 事件驱动唤醒。原有 `fvtt-*.ps1` 脚本全部保留兼容。
 - 身份切换：`fvtt mode`（交互菜单）或 `fvtt mode dm` / `fvtt mode pl`。`mode=pl` 或非 GM 账号时 `fvtt-dm` 硬拒绝（`PL_MODE_BLOCKED` / `DM_REQUIRES_GM`）。
 - 常用命令对照：
+  - 备团/快速布场（非战斗态）：`fvtt-dm scene [--ascii]`、`fvtt-dm actors`、`fvtt-dm encounter budget`、`fvtt-dm token spawn|update|remove|validate`、`fvtt-dm journal`（详见 `fvtt-encounter-design`）
   - 会话体检/全生命周期：`fvtt-dm session audit|snapshot|options|start|watch|collect|stop|finish|report|reset`（原 `fvtt-session.ps1`）
   - 战况/动作速查：`fvtt-dm state [--quick|--all-distances|--full|--list-actions]`、`fvtt-dm actions`、`fvtt-dm uses`
   - 批处理执行器：`fvtt-dm run --file <plan.json> [--dry-run] [--skip-guard] [--ignore-dialogs]`（原 `fvtt-combat-runner.ps1`）

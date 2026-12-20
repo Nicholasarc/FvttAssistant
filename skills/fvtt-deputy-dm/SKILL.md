@@ -35,6 +35,11 @@ description: 在 Foundry VTT（dnd5e 5.3.3 + midi-qol 13.0.63）里当战术副 
 
 | `fvtt-dm` 子命令（优先） | 兼容脚本 | 作用 |
 |---|---|---|
+| `fvtt-dm scene [show\|list\|capture] [--ascii]` | — | **战前/非战斗态**场景快照、0-based 可玩格网、已有 Token、墙体感知与截屏 |
+| `fvtt-dm actors [list\|show] [--type\|--min-cr\|--max-cr]` | — | 紧凑角色/怪物目录（自动带 2024 XP 与 `!ANOMALY` 异常标记，禁全量拉 JSON） |
+| `fvtt-dm token <list\|spawn\|update\|remove\|validate>` | — | 防呆批量布场（`getTokenDocument` 强绑 `actorId`、防重叠/越界、回读验收 + 回滚命令） |
+| `fvtt-dm encounter budget` | — | 2024 DMG 遭遇 XP 预算、残血预警与怪群平衡校验 |
+| `fvtt-dm journal <list\|create\|update\|delete>` | — | 仅 GM 可见日志管理（仅用户要求时创建） |
 | `fvtt-dm ledger <show\|init\|spend\|record\|override\|sync\|journal\|reconcile>` | `fvtt-ledger.ps1` | 战斗账本（Combat flag + 本地镜像 + GM Journal） |
 | `fvtt-dm action --token ... [--cost ...]` | `fvtt-deputy-action.ps1` | 沿 `use-action` 执行单个动作（**可轮外**：reaction / legendary / mythic / lair），成功后扣账、自动 `syncDefeated`；`--record-only` 纯记账 |
 | `fvtt-dm template --token ... --item ...` | `fvtt-deputy-template.ps1` | placed-template 活动（Fireball 等 AoE）走 midi 工作流：CDP `bringToFront` + 代码放模板 → `processPlacedTemplates` → 自动结算 → 记账 |

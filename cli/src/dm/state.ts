@@ -85,7 +85,7 @@ export async function runStateCommand(argv: string[]): Promise<number> {
       if (values.json) {
         console.log(JSON.stringify({ battleId: null }));
       } else {
-        console.log('NO_ACTIVE_COMBAT');
+        console.log('NO_ACTIVE_COMBAT（提示：非战斗态查看场景与棋子请用 fvtt-dm scene，查角色/怪物请用 fvtt-dm actors）');
       }
       return 0;
     }

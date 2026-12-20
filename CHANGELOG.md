@@ -20,6 +20,25 @@
 
 ---
 
+## [v0.6.1] - 2026-12-20
+
+### 核心变更（离线回归 + 真实 Foundry 13.351 / dnd5e 5.3.3 + 干净子代理对比实测全通过）
+- **DM 薄 CLI 补齐战前/备团与快速布场层（5 个新子命令，总计 19 个子命令，零临时 `.js`、零第三方依赖、单 CDP WS 直连）**：
+  - `fvtt-dm scene [show|list|capture] [--ascii]`：非战斗态直接读取场景尺寸、0-based 可玩格网范围（自动兼容 `sceneRect` 偏移）、已有 Token、墙体数与紧凑 ASCII 格网图，并支持 CDP 原生 `Page.captureScreenshot` 截屏。
+  - `fvtt-dm actors [list|show]`：紧凑角色/怪物目录（46 个 Actor 仅 ~3.4KB，替代 600KB+ 原始 JSON 拉取），内置 2024 CR→XP 与自动异常标记（`hp_gt_max`、`huge_temp_hp`、`extreme_ability`、`zero_speed`、`test_name`、`hp_max_zero`、`no_items`/`no_activities`），支持 `--type`/`--folder`/`--min-cr`/`--max-cr`/`--search`/`--anomalies-only` 与精简战力卡 `show`。
+  - `fvtt-dm token <list|spawn|update|remove|validate>`：防呆批量部署与校验——内部使用 `await actor.getTokenDocument(overrides)` 并强制写入 `actorId`（彻底杜绝 `prototypeToken.toObject()` 漏 `actorId` 导致的空壳 Token 返工），写入前自动校验越界与新旧重叠、提示跨墙，写入后自动回读验证并打印一键 `ROLLBACK` 命令。
+  - `fvtt-dm encounter budget`：内置 2024 DMG 预算与 CR→XP 表（无多怪倍数），支持纯离线快算（`--party 6,6,6 --crs 5,3,1,1`）与直连读取队伍血量/怪物异常预警（`PARTY_WOUNDED` / `LOW_HP_PC` / `ACTION_ECONOMY`）。
+  - `fvtt-dm journal <list|create|update|delete>`：默认仅 GM 可见（`ownership.default=0`），支持纯文本/简易 Markdown 自动转 HTML。
+  - `fvtt-dm state`：无活动战斗时仍输出 `NO_ACTIVE_COMBAT`，并附带 `fvtt-dm scene` / `fvtt-dm actors` 引导提示。
+- **Skill 规范重构与修坑**：
+  - 重写 `skills/fvtt-encounter-design/SKILL.md`：区分「快速布场（Quick Stage，默认 4 步、严禁主动写 GM 日志/本地 `.md`/Pillow 标注图/临时 `.js`）」与「完整遭遇设计（Full Design）」，删除 `prototypeToken.toObject()` 坑示例，全局统一 0-based `(col, row)` 格坐标。
+  - 同步更新 `skills/fvtt-deputy-dm/SKILL.md` 与 `skills/fvtt-combat-dm/SKILL.md` 的 `fvtt-dm` 子命令表。
+- **离线回归 + 真机实测全通过**：
+  - 离线测试：`tests/dm-cli-selftest/dm-cli.test.ts` 新增 `D14a`–`D14e` 后 **`34 passed, 0 failed`**；`tests/pl-mode-selftest/pl-cli.test.ts` **`53 passed, 0 failed`**；`tests/dm-session-selftest/session.test.cjs` **`PASS`**；全量 27 个浏览器端 JS async 语法检查通过。
+  - 真机实测（Foundry `13.351` / `dnd5e 5.3.3` / 真实 46-Actor 场景「科沃斯村」）：`scene` / `actors` / `actors show` / `encounter budget` / `token spawn|remove|validate` / `journal create|delete` / `scene capture` 全部一次通过；以全新干净上下文子代理按原话指令实测布场（8 条 `fvtt-dm` 命令、0 个 `.js` 临时脚本、0 次返工、1 分 52 秒 / ~257K total tokens、`overlaps=0, oob=0, unbound=0` 一次验收通过）。
+
+---
+
 ## [v0.6.0] - 2026-12-20
 
 ### 核心变更（离线回归 + 真实 Foundry 13.351 / dnd5e 5.3.3 / Midi-QOL 13.0.63 / DAE 13.0.28 全链路实测通过）

@@ -1,6 +1,6 @@
 {
   "name": "fvtt-assistant-cli",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Thin Node/TS CLI for FVTT Assistant (zero runtime dependencies; delegates engine execution to external arcanedesk-cli)",
   "private": true,
   "type": "module",

@@ -17,7 +17,11 @@ export type DmSnippetName =
   | 'template'
   | 'aoe'
   | 'manual'
-  | 'effect';
+  | 'effect'
+  | 'actors'
+  | 'scene'
+  | 'token'
+  | 'journal';
 
 const cache = new Map<string, string>();
 

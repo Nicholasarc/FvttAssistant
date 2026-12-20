@@ -880,6 +880,186 @@ try {
     assert.match(r2.stdout, /完整规则正文内容/);
   });
 
+  // ==================== D14a actors ====================
+  await test('D14a actors 紧凑目录、CR/类型过滤、自动异常标记与 actors show', async () => {
+    const st = buildInitialState();
+    st.actors['act-hero'].details = { level: 6 };
+    st.actors['act-hero'].hp = { value: 5, max: 44, temp: 0 };
+    st.actors['act-gob1'].details = { cr: 1 };
+    st.actors['act-gob1'].folder = '月蚀猎群';
+    st.actors['act-gob2'].details = { cr: 5 };
+    st.actors['act-gob2'].prototypeToken = { width: 2, height: 2, disposition: -1, actorLink: false };
+    st.actors['act-broken'] = {
+      id: 'act-broken',
+      name: 'TESTER',
+      type: 'character',
+      details: { level: 6 },
+      hp: { value: 397, max: 44, temp: 848 },
+      ac: { value: 15 },
+      movement: { walk: 0 },
+      abilities: { str: { value: 100, save: { value: 45 } } },
+      items: []
+    };
+    fs.writeFileSync(statePath, JSON.stringify(st, null, 2));
+
+    const all = await runNode(FVTT_DM_BIN, ['actors']);
+    assert.equal(all.code, 0);
+    assert.match(all.stdout, /ACTORS total=5 matched=5/);
+    assert.match(all.stdout, /\[PC!\].*TESTER.*ANOMALY:.*hp_gt_max.*huge_temp_hp.*test_name.*zero_speed.*extreme_ability\(str=100\)/);
+    assert.match(all.stdout, /\[NPC\].*Goblin 2.*CR 5 \(1800 XP\).*2x2/);
+
+    const filtered = await runNode(FVTT_DM_BIN, ['actors', '--type', 'npc', '--min-cr', '3', '--max-cr', '6']);
+    assert.equal(filtered.code, 0);
+    assert.match(filtered.stdout, /matched=1/);
+    assert.match(filtered.stdout, /Goblin 2/);
+
+    const show = await runNode(FVTT_DM_BIN, ['actors', 'show', 'Hero']);
+    assert.equal(show.code, 0);
+    assert.match(show.stdout, /Hero/);
+    assert.match(show.stdout, /SLOTS: spell1=3\/3/);
+  });
+
+  // ==================== D14b scene ====================
+  await test('D14b scene 非战斗态可查可玩格网/--ascii 墙体/list/capture 原生截屏', async () => {
+    const st = buildInitialState();
+    st.combats = [];
+    st.viewedCombatId = null;
+    st.scene.rect = { x: 200, y: 200, width: 1000, height: 800 };
+    st.scene.walls = [{ id: 'w1', c: [600, 300, 600, 700], move: 20 }];
+    fs.writeFileSync(statePath, JSON.stringify(st, null, 2));
+
+    // state 在无战斗态给出 scene/actors 引导
+    const stNoCombat = await runNode(FVTT_DM_BIN, ['state']);
+    assert.equal(stNoCombat.code, 0);
+    assert.match(stNoCombat.stdout, /NO_ACTIVE_COMBAT/);
+
+    const sc = await runNode(FVTT_DM_BIN, ['scene', '--ascii']);
+    assert.equal(sc.code, 0);
+    assert.match(sc.stdout, /SCENE "Battlefield".*playable=cols:2\.\.11\(10\) rows:2\.\.9\(8\).*walls=1\/1.*combat=none/);
+    assert.match(sc.stdout, /ASCII_MAP/);
+    assert.match(sc.stdout, /#/);
+    assert.match(sc.stdout, /F/);
+    assert.match(sc.stdout, /H/);
+
+    const ls = await runNode(FVTT_DM_BIN, ['scene', 'list']);
+    assert.equal(ls.code, 0);
+    assert.match(ls.stdout, /SCENES count=1/);
+    assert.match(ls.stdout, /\[ACTIVE,VIEWED\]/);
+
+    const shotPath = path.join(tmpDir, 'cap.png');
+    const cap = await runNode(FVTT_DM_BIN, ['scene', 'capture', '--out', shotPath, '--pan-col', '6', '--pan-row', '5', '--scale', '0.8']);
+    assert.equal(cap.code, 0);
+    assert.match(cap.stdout, /SCENE_CAPTURED/);
+    assert.ok(fs.existsSync(shotPath) && fs.statSync(shotPath).size > 20);
+  });
+
+  // ==================== D14c encounter budget ====================
+  await test('D14c encounter budget 纯离线 2024 预算 + 直连残血/异常预警', async () => {
+    // 1) 纯离线模式（零 CDP 连接）
+    cdpServer.resetStats();
+    const off = await runNode(FVTT_DM_BIN, ['encounter', 'budget', '--party', '6,6,6', '--crs', '5,3,1,1', '--difficulty', 'moderate']);
+    assert.equal(off.code, 0);
+    assert.equal(cdpServer.stats.wsConnections, 0);
+    assert.match(off.stdout, /target moderate=3000 XP/);
+    assert.match(off.stdout, /total=2900 XP \(96\.7% of 3000, remaining=100, verdict=ON_TARGET\)/);
+
+    // 2) 直连读取队伍血量与怪物（触发 PARTY_WOUNDED & LOW_HP_PC）
+    const st = buildInitialState();
+    st.actors['act-hero'].details = { level: 6 };
+    st.actors['act-hero'].hp = { value: 5, max: 44, temp: 0 };
+    st.actors['act-gob1'].details = { cr: 3 };
+    fs.writeFileSync(statePath, JSON.stringify(st, null, 2));
+
+    const live = await runNode(FVTT_DM_BIN, ['encounter', 'budget', '--party-actors', 'Hero', '--monsters', 'Goblin 1', '--difficulty', 'moderate']);
+    assert.equal(live.code, 0);
+    assert.match(live.stdout, /PARTY_WOUNDED/);
+    assert.match(live.stdout, /LOW_HP_PC Hero/);
+  });
+
+  // ==================== D14d token spawn/update/validate/remove ====================
+  await test('D14d token 批量部署强绑 actorId、防重叠/越界、微调、校验与一键回滚', async () => {
+    const st = buildInitialState();
+    st.combats = [];
+    st.viewedCombatId = null;
+    st.scene.rect = { x: 0, y: 0, width: 2000, height: 2000 };
+    st.actors['act-gob2'].prototypeToken = { width: 2, height: 2, disposition: -1, actorLink: false };
+    fs.writeFileSync(statePath, JSON.stringify(st, null, 2));
+
+    // 重叠拦截（(2,2) 已有 tok-gob1）
+    const badOverlap = await runNode(FVTT_DM_BIN, ['token', 'spawn', '--actor', 'Hero', '--col', '2', '--row', '2']);
+    assert.notEqual(badOverlap.code, 0);
+    assert.match(badOverlap.stderr, /TOKEN_OVERLAP/);
+
+    // 越界拦截（col=19, width=2 超出 0..19）
+    const badOob = await runNode(FVTT_DM_BIN, ['token', 'spawn', '--actor', 'Goblin 2', '--col', '19', '--row', '5']);
+    assert.notEqual(badOob.code, 0);
+    assert.match(badOob.stderr, /TOKEN_OUT_OF_BOUNDS/);
+
+    // 批量 spec：先 dry-run 再正式 spawn
+    const specFile = path.join(tmpDir, 'deploy.json');
+    fs.writeFileSync(
+      specFile,
+      JSON.stringify([
+        { actor: 'Hero', name: 'Hero Copy', col: 10, row: 10, disposition: 1 },
+        { actor: 'Goblin 2', name: 'Big Boss', col: 14, row: 10, disposition: -1 }
+      ])
+    );
+
+    const dry = await runNode(FVTT_DM_BIN, ['token', 'spawn', '--file', specFile, '--dry-run']);
+    assert.equal(dry.code, 0);
+    assert.match(dry.stdout, /TOKEN_SPAWN_DRY_RUN OK.*planned=2/);
+    assert.equal(JSON.parse(fs.readFileSync(statePath, 'utf8')).tokens.length, 4);
+
+    const sp = await runNode(FVTT_DM_BIN, ['token', 'spawn', '--file', specFile]);
+    assert.equal(sp.code, 0);
+    assert.match(sp.stdout, /TOKEN_SPAWNED OK.*created=2 totalTokens=6 overlaps=0 oob=0 unbound=0/);
+    assert.match(sp.stdout, /ROLLBACK: fvtt-dm token remove --ids /);
+
+    // 验证新 Token 100% 绑定了 actorId 且保留了 2x2 体型
+    const afterSt = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+    const boss = afterSt.tokens.find((t: { name: string }) => t.name === 'Big Boss');
+    assert.ok(boss && boss.actorId === 'act-gob2' && boss.width === 2 && boss.height === 2);
+
+    // update 微调位置
+    const up = await runNode(FVTT_DM_BIN, ['token', 'update', '--id', boss.id, '--col', '15', '--row', '11']);
+    assert.equal(up.code, 0);
+    assert.match(up.stdout, /TOKEN_UPDATED.*\(15,11\)/);
+
+    // validate 全场景体检
+    const val = await runNode(FVTT_DM_BIN, ['token', 'validate']);
+    assert.equal(val.code, 0);
+    assert.match(val.stdout, /TOKEN_VALIDATE OK.*tokens=6 overlaps=0 oob=0 unbound=0/);
+
+    // 按 ROLLBACK 命令回滚删除
+    const rbMatch = /ROLLBACK: fvtt-dm token remove --ids ([^\r\n]+)/.exec(sp.stdout);
+    assert.ok(rbMatch);
+    const rm = await runNode(FVTT_DM_BIN, ['token', 'remove', '--ids', rbMatch[1]!]);
+    assert.equal(rm.code, 0);
+    assert.match(rm.stdout, /TOKEN_REMOVED count=2 remaining=4/);
+  });
+
+  // ==================== D14e journal ====================
+  await test('D14e journal 仅 GM 日志 create/list/update/delete', async () => {
+    resetState();
+    const cr = await runNode(FVTT_DM_BIN, ['journal', 'create', '--name', '【GM】测试遭遇', '--text', '# 概要\n- **要点**：仅 GM 可见']);
+    assert.equal(cr.code, 0);
+    assert.match(cr.stdout, /JOURNAL_CREATED id=jrn-.*vis=GM-only/);
+    const jId = /id=(jrn-[a-f0-9]+)/.exec(cr.stdout)![1]!;
+
+    const ls = await runNode(FVTT_DM_BIN, ['journal', 'list', '--search', '测试遭遇']);
+    assert.equal(ls.code, 0);
+    assert.match(ls.stdout, /JOURNALS count=1/);
+    assert.match(ls.stdout, /GM-only/);
+
+    const up = await runNode(FVTT_DM_BIN, ['journal', 'update', '--id', jId, '--text', '更新后的内容']);
+    assert.equal(up.code, 0);
+    assert.match(up.stdout, /JOURNAL_UPDATED/);
+
+    const del = await runNode(FVTT_DM_BIN, ['journal', 'delete', '--id', jId]);
+    assert.equal(del.code, 0);
+    assert.match(del.stdout, /JOURNAL_DELETED/);
+  });
+
   console.log(`=== DM CLI SELFTEST ${passed} passed, ${failed} failed, total ${passed + failed} ===`);
   if (failed > 0) process.exitCode = 1;
 } finally {
