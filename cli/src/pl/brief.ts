@@ -23,9 +23,9 @@ export type FactionSide = 'ally' | 'foe' | 'neutral';
 export function classifySide(t: BriefTokenInput): FactionSide {
   if (t.mine) return 'ally';
   if (t.disposition === 1) return 'ally';
-  if (t.disposition === -1) return 'foe';
   if (t.hasPlayerOwner || t.isCharacter) return 'ally';
   if (t.observable) return 'ally';
+  if (t.disposition === -1) return 'foe';
   return 'neutral';
 }
 

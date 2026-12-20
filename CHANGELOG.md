@@ -7,7 +7,7 @@
 ## [Unreleased]
 
 ### 当前进度
-- v1.0.2 已发布（补齐 AI 副 DM 回合执行原则与规则核对清单，仅 Skill 文档变更）；待在独立非 GM 玩家窗口（9334）完成 PL 模式真机实测。
+- v1.1.0 已发布（PL 玩家战斗辅助增强：新增 `bind` / `assist` / `report`、预烘焙能力画像与 `playbook` 备注、多角色 `watch` 过滤与阵营分类修正）；待在真实非 GM 玩家窗口（9334）完成 PL 模式及 `assist` 面板/Midi-QOL 信号真机复核。
 
 ### 已知问题 / 待改进
 1. **PL 原生战斗引擎待非 GM 玩家端真机补测**：PL 侧 `combat-lib.js` / `turn-context.js` / `battle-context.js` / `execute-action.js` 与 DM 侧共享同一套核心执行器，且已通过 71 项离线原生 CDP 回归（`pl-cli.test.ts` 53 + `native-combat.test.ts` 18）；尚未在独立非 GM 玩家窗口（9334）跑一次真机 PL 攻击/升环/倒计时反应复核。
@@ -18,6 +18,22 @@
 
 ### 下一步待办
 - [ ] 在独立 PL 非 GM Chrome（9334）跑一次 `fvtt-pl status --actions` / `recommend` / `execute --confirm` 真机复核。
+
+---
+
+## [v1.1.0] - 2026-12-20
+
+### 核心变更（PL 玩家战斗辅助增强：角色绑定、预烘焙能力画像、持续监听与战后复盘）
+- **新增 `fvtt-pl bind` / `assist` / `report`（[cli/src/pl/assist.ts](cli/src/pl/assist.ts)、[cli/src/pl/browser/assist.js](cli/src/pl/browser/assist.js)）**：
+  - `fvtt-pl bind --actor <nameOrId> [--companion ...]` 按 `(origin, world, user)` 隔离持久化出战角色名单（严格参数校验、`list` / `clear` / `refresh` / `playbook`），仅影响 `assist`；
+  - **预烘焙能力画像（`<key>.profile.json`）**：`bind` 时自动提取职业/等级、法术位/契约位、带次数资源与恢复周期、Action/Bonus/Reaction 动作经济（兼容 dnd5e 5.x `system.activities`）、专注项与确定性指纹；支持 `bind playbook` 维护可复用策略备注（`refresh` 保留备注），升级/换法术后 `bind list` 自动提醒 `PL_PROFILE_STALE`；
+  - `fvtt-pl assist` 提供持续战斗监听、页内可折叠状态面板（纯 `textContent`）、`epoch/seq/ack` 增量队列、20s `lease` 自动清理、断线重连退避（15 次）、跳过 `defeated` 单位的 `on_deck` 预备提醒及桌面弹窗；
+  - `fvtt-pl report --file <events.jsonl>` 输出保守诚实的本地复盘报告（不推算未核实的命中率/伤害归属/行动效率，损坏行容错记入 `gap: corrupt_line`）；
+  - 新增离线单元测试 [tests/pl-mode-selftest/assist.test.ts](tests/pl-mode-selftest/assist.test.ts)。
+- **多角色 `watch` 过滤与友方识别修正**：
+  - [cli/src/pl/watch.ts](cli/src/pl/watch.ts) & [cli/src/pl/browser/watch.js](cli/src/pl/browser/watch.js)：新增 `--token <id[,id...]>` / `--actor <id[,id...]>` 过滤，多角色玩家可精准监听指定角色；
+  - [cli/src/pl/brief.ts](cli/src/pl/brief.ts)：`classifySide` 优先判断 `hasPlayerOwner` / `isCharacter` / `observable`，避免误将 `disposition=-1` 的友方角色归类为敌方。
+- **文档与规范**：同步更新 [PL-MODE.md](PL-MODE.md)、[skills/fvtt-pl/SKILL.md](skills/fvtt-pl/SKILL.md)、[README.md](README.md)，并将 `/feedback/` 加入 `.gitignore`。
 
 ---
 

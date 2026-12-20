@@ -25,7 +25,7 @@ import { runWatchCommand } from './watch.ts';
 function printDmHelp(): void {
   console.log(
     [
-      'FVTT Assistant · DM / 副 DM 薄 CLI（v1.0.2）',
+      'FVTT Assistant · DM / 副 DM 薄 CLI（v1.1.0）',
       '用法: fvtt-dm <subcommand> [options]',
       '',
       '备团 / 场景 / 布场（非战斗态可用）:',
@@ -70,7 +70,7 @@ export async function runDmCli(argv: string[]): Promise<number> {
     return 0;
   }
   if (sub === '-v' || sub === '--version') {
-    console.log('1.0.2');
+    console.log('1.1.0');
     return 0;
   }
 

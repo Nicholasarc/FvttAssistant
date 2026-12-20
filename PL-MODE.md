@@ -87,4 +87,10 @@ fvtt-pl execute --rec-id <r-...> --option A --confirm
 - 技能总纲与兜底启动器：`skills\fvtt-pl-mode\SKILL.md`、`skills\fvtt-pl-mode\scripts\fvtt-pl.mjs`
 - 保留兼容的 Skill PowerShell 脚本：`skills\fvtt-pl-mode\scripts\fvtt-pl-*.ps1`、`skills\fvtt-pl-mode\scripts\js\*.js`
 - 身份记录：`skills\fvtt-onboarding\scripts\fvtt-mode.ps1`
-- 本地状态：`<stateDir>\pl\recommendations\`、`<stateDir>\pl\receipts\`
+- 本地状态：`<stateDir>\pl\recommendations\`、`<stateDir>\pl\receipts\`、`<stateDir>\pl\assist\`
+
+## 绑定、持续辅助与战后复盘
+
+- `fvtt-pl bind --actor "主角名" [--companion "伙伴名" ...]`：按 `(origin, world, user)` 隔离保存本机出战角色名单，并自动提取预烘焙能力画像 `<key>.profile.json`（法术位/契约位、带次数资源与恢复周期、Action/Bonus/Reaction 清单、专注项、角色卡指纹）。`bind list` 查看摘要与是否过期，`bind refresh` 刷新画像，`bind playbook --strategy ... --resource-priority ... --reactions ... --notes ...` 维护可选策略备注（重绑/刷新时保留备注），`bind clear` 清除绑定。绑定仅影响 `assist`，不改变 `watch`/`status`/`execute` 的既有范围。
+- `fvtt-pl assist [--no-panel] [--no-popup] [--timeout <秒>] [--interval-ms 2000]`：持续监听整场战斗并显示页内可折叠状态面板（纯 `textContent`、不写入世界、不自动行动），支持跳过 `defeated` 单位的 `on_deck` 预备提醒与桌面弹窗。退出或战斗结束后自动生成 `.jsonl` 与 `.txt` 复盘（**请勿与 `watch` 并行运行**）。
+- `fvtt-pl report --file "事件.jsonl"`：从本地事件文件重建复盘报告；仅汇报已采样状态、提醒与 `gap` 缺口，不推算未核实的命中、伤害归属或行动效率。损坏/截断行会跳过并记入缺口。

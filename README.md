@@ -97,6 +97,11 @@ pwsh -File .\onboard.ps1
 
 ## 版本
 
+v1.1.0 — 2026-12-20。PL 玩家战斗辅助增强（吸收朋友反馈思路重写：角色绑定、预烘焙能力画像、持续监听与战后复盘）：
+- 新增 `fvtt-pl bind` / `assist` / `report`（`cli/src/pl/assist.ts` + `cli/src/pl/browser/assist.js`）：按 `(origin, world, user)` 隔离绑定主角/伙伴，自动提取 `<key>.profile.json` 预烘焙能力画像（资源与恢复周期、Action/Bonus/Reaction、专注项、指纹检测）并支持 `bind playbook` 策略备注；`assist` 提供常驻可折叠面板、`epoch/seq/ack` 事件队列、跳过 `defeated` 单位的 `on_deck` 提醒、桌面弹窗、20s `lease` 自动清理与断线重连；`report` 生成克制的本地复盘（损坏 JSONL 容错）。
+- 新增离线单元测试 `tests/pl-mode-selftest/assist.test.ts`；同步更新 `PL-MODE.md`、`skills/fvtt-pl/SKILL.md`。
+- `fvtt-pl watch` 支持 `--token` / `--actor` 多角色过滤；`brief.ts` 优先按玩家拥有/角色/可观测判定阵营，避免误将 `disposition=-1` 友方当敌方。
+
 v1.0.2 — 2026-12-20。补齐 AI 副 DM 回合执行原则与规则核对清单（仅文档/Skill 变更，CLI 保持薄封装、不引入状态机）：
 - [skills/fvtt-dm/SKILL.md](skills/fvtt-dm/SKILL.md)：新增「2. 回合执行与决策原则」（逐回合决策与「观察 → 权衡 → 执行 → 核对」循环、`fvtt-dm run` 批处理边界、单回合施法限制与规则速记、专注交由 Midi-QOL、执行后对账与真相源、开战前/轮外/备团边界）。
 - 新增 [skills/fvtt-dm/references/combat-rules-checklist.md](skills/fvtt-dm/references/combat-rules-checklist.md)：收录单回合施法限制（2024/2014）、附赠动作来源与多段攻击记账、反应防重扣、专注与 ActiveEffect、借机与未接管环境项、`next-turn` 防误推、Linked/Unlinked 与 0 HP/收尾边界。

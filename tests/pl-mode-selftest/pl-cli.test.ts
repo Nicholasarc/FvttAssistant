@@ -778,6 +778,50 @@ try {
     r.code === 0 && /PL_TIMEOUT/.test(r.out) && !/PL_BATTLE_STARTED/.test(r.out),
     r.out
   );
+
+  // ---- C34: --token / --actor filtering on watch ----
+  resetState();
+  setState((s) => {
+    s.actors.push({
+      id: 'actor-pc2', name: '凯兰', type: 'character', isOwner: true,
+      system: { attributes: { hp: { value: 30, max: 30, temp: 0 }, ac: { value: 16 } } }
+    });
+    // Put tok-pc2 right after tok-pc (index 0: tok-pc, index 1: tok-pc2, index 2: tok-gob)
+    s.tokens.splice(1, 0, { id: 'tok-pc2', name: '凯兰', actorId: 'actor-pc2', x: 100, y: 0, inCombat: true, initiative: 12, defeated: false });
+    s.combat.turn = 0;
+    s.combat.activeTokenId = 'tok-pc';
+  });
+  r = await runCli(['watch', '--battle-id', 'combat-1', '--token', 'tok-pc2', '--no-on-deck', '--no-popup', '--no-toast', '--timeout', '1', '--chunk-ms', '400']);
+  check(
+    'C34a watch --token 过滤掉非目标己方角色回合不触发 PL_MY_TURN',
+    r.code === 0 && /PL_TIMEOUT/.test(r.out) && !/PL_MY_TURN/.test(r.out),
+    r.out
+  );
+
+  r = await runCli(['watch', '--battle-id', 'combat-1', '--actor', 'actor-pc2', '--no-popup', '--no-toast', '--no-status', '--timeout', '2']);
+  check(
+    'C34b watch --actor 在另一己方角色行动且下一位是目标角色时触发 PL_ON_DECK',
+    r.code === 0 && /PL_ON_DECK/.test(r.out) && /nextToken=tok-pc2/.test(r.out),
+    r.out
+  );
+
+  setState((s) => {
+    s.combat.turn = 1;
+    s.combat.activeTokenId = 'tok-pc2';
+  });
+  r = await runCli(['watch', '--battle-id', 'combat-1', '--token', 'tok-pc2', '--no-popup', '--no-toast', '--no-status', '--timeout', '2']);
+  check(
+    'C34c watch --token 匹配目标角色时触发 PL_MY_TURN',
+    r.code === 0 && /PL_MY_TURN round=2 index=1 token=tok-pc2/.test(r.out),
+    r.out
+  );
+
+  r = await runCli(['watch', '--battle-id', 'combat-1', '--actor', 'actor-pc,actor-pc2', '--no-popup', '--no-toast', '--no-status', '--timeout', '2']);
+  check(
+    'C34d watch --actor 逗号分隔多角色列表匹配触发 PL_MY_TURN',
+    r.code === 0 && /PL_MY_TURN round=2 index=1 token=tok-pc2/.test(r.out),
+    r.out
+  );
 } finally {
   await server.stop();
   try { fs.unlinkSync(STATE); } catch { /* ignore */ }

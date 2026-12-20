@@ -4,6 +4,7 @@
 /.tmp/
 /dist/
 /release/
+/feedback/
 *.log
 
 # PL 离线测试产生的临时状态 / 临时输入

@@ -7,8 +7,23 @@ const waitMs = Number(arg?.waitMs ?? 0);
 const enableOnDeck = arg?.enableOnDeck !== false;
 const notifyToast = arg?.notifyToast !== false;
 const standby = arg?.standby === true;
+const filterTokenIds = Array.isArray(arg?.filterTokenIds)
+  ? arg.filterTokenIds.map(s => String(s).trim()).filter(Boolean)
+  : [];
+const filterActorIds = Array.isArray(arg?.filterActorIds)
+  ? arg.filterActorIds.map(s => String(s).trim()).filter(Boolean)
+  : [];
+const hasFilter = filterTokenIds.length > 0 || filterActorIds.length > 0;
 let lastRound = Number.isInteger(arg?.lastRound) ? Number(arg.lastRound) : null;
 let lastTurn = Number.isInteger(arg?.lastTurn) ? Number(arg.lastTurn) : null;
+
+function matchesFilter(doc) {
+  if (!hasFilter) return true;
+  if (!doc) return false;
+  if (filterTokenIds.length > 0 && filterTokenIds.includes(String(doc.id ?? ""))) return true;
+  if (filterActorIds.length > 0 && filterActorIds.includes(String(doc.actor?.id ?? ""))) return true;
+  return false;
+}
 let sawRewind = false;
 let rewindFromRound = null;
 let rewindFromTurn = null;
@@ -43,8 +58,9 @@ function inspect() {
   const active = c?.combatant ?? null;
   const activeDoc = active?.tokenId ? docs.find(d => d.id === active.tokenId) ?? null : null;
   const activeActor = activeDoc?.actor ?? null;
-  let mine = false;
-  try { mine = !!(active && activeDoc && activeActor?.isOwner === true); } catch (e) { mine = false; }
+  let rawMine = false;
+  try { rawMine = !!(active && activeDoc && activeActor?.isOwner === true); } catch (e) { rawMine = false; }
+  const mine = rawMine && matchesFilter(activeDoc);
 
   const curKey = (c && c.started === true && active?.tokenId) ? `${c.id}:${c.round}:${c.turn}:${active.tokenId}` : "";
   const curRound = Number.isInteger(c?.round) ? Number(c.round) : null;
@@ -89,7 +105,7 @@ function inspect() {
       if (!cand || cand.defeated) continue;
       const candDoc = cand.tokenId ? docs.find(d => d.id === cand.tokenId) ?? null : null;
       if (!candDoc || !candDoc.actor) continue;
-      if (candDoc.actor.isOwner === true) {
+      if (candDoc.actor.isOwner === true && matchesFilter(candDoc)) {
         onDeck = true;
         nextTokenId = candDoc.id;
         nextName = cand.name ?? candDoc.name ?? candDoc.actor.name ?? null;
@@ -106,7 +122,7 @@ function inspect() {
     round: c?.round ?? null, index: c?.turn ?? null,
     tokenId: activeDoc ? active.tokenId : null,
     name: activeDoc ? (active.name ?? activeDoc.name ?? null) : null,
-    mine, activeTokenOnScene: !!activeDoc,
+    mine, rawMine, activeTokenOnScene: !!activeDoc,
     curKey, skipTurnKey,
     rewound: rewound || sawRewind,
     prevRound: rewindFromRound,

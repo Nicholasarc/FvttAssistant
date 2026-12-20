@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { CdpSession } from '../core/cdp.ts';
 
-export type PlSnippetName = 'status' | 'actor' | 'watch' | 'live' | 'cast-prompt';
+export type PlSnippetName = 'status' | 'actor' | 'watch' | 'live' | 'cast-prompt' | 'assist';
 
 const BROWSER_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'browser');
 
@@ -12,7 +12,8 @@ const SNIPPET_FILES: Record<PlSnippetName, string> = {
   actor: path.join(BROWSER_DIR, 'actor.js'),
   watch: path.join(BROWSER_DIR, 'watch.js'),
   live: path.join(BROWSER_DIR, 'live.js'),
-  'cast-prompt': path.join(BROWSER_DIR, 'cast-prompt.js')
+  'cast-prompt': path.join(BROWSER_DIR, 'cast-prompt.js'),
+  assist: path.join(BROWSER_DIR, 'assist.js')
 };
 
 const cache = new Map<PlSnippetName, string>();
@@ -26,7 +27,7 @@ function loadAuditedSnippet(name: PlSnippetName): string {
 }
 
 /**
- * 仅允许执行封闭枚举内的 5 个经审计 PL 浏览器脚本，严禁外部注入脚本路径或代码字符串。
+ * 仅允许执行封闭枚举内的 6 个经审计 PL 浏览器脚本，严禁外部注入脚本路径或代码字符串。
  */
 export async function runPlSnippet<T = unknown>(
   session: CdpSession,

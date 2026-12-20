@@ -19,6 +19,8 @@ interface WatchResult {
   nextName?: string | null;
   onDeckKey?: string;
   skipTurnKey?: string;
+  mine?: boolean;
+  rawMine?: boolean;
   rewound?: boolean;
   prevRound?: number | null;
   prevTurn?: number | null;
@@ -34,11 +36,21 @@ function parseIntArg(raw: string | undefined, fallback: number): number {
   return Number.isFinite(n) ? n : fallback;
 }
 
+function parseIdList(raw: string | undefined): string[] {
+  if (!raw) return [];
+  return raw
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
 export async function runWatchCommand(argv: string[]): Promise<number> {
   const { values } = parseArgs({
     args: argv,
     options: {
       'battle-id': { type: 'string', default: '' },
+      token: { type: 'string', default: '' },
+      actor: { type: 'string', default: '' },
       'skip-turn-key': { type: 'string', default: '' },
       'skip-on-deck-key': { type: 'string', default: '' },
       'last-round': { type: 'string', default: '' },
@@ -62,13 +74,15 @@ export async function runWatchCommand(argv: string[]): Promise<number> {
 
   if (values.help) {
     console.log(
-      '用法: fvtt-pl watch [--battle-id <id>] [--standby] [--skip-turn-key <b:r:i:tok>] [--skip-on-deck-key <key>] [--last-round <n>] [--last-turn <n>] [--high-density] [--no-on-deck] [--no-toast] [--no-popup] [--popup-ms 30000] [--timeout 3600] [--chunk-ms 45000]'
+      '用法: fvtt-pl watch [--battle-id <id>] [--token <id[,id...]>] [--actor <id[,id...]>] [--standby] [--skip-turn-key <b:r:i:tok>] [--skip-on-deck-key <key>] [--last-round <n>] [--last-turn <n>] [--high-density] [--no-on-deck] [--no-toast] [--no-popup] [--popup-ms 30000] [--timeout 3600] [--chunk-ms 45000]'
     );
     return 0;
   }
 
   const cfg = loadConfig({ configPath: values.config, requireMode: 'pl', ensurePlDirs: true });
   const battleId = values['battle-id'];
+  const filterTokenIds = parseIdList(values.token);
+  const filterActorIds = parseIdList(values.actor);
   const timeoutSec = parseIntArg(values.timeout, 3600);
   const popupMs = Math.max(1500, parseIntArg(values['popup-ms'], 30000));
   const intervalMs = Math.max(100, parseIntArg(values['interval-ms'], 1500));
@@ -100,6 +114,8 @@ export async function runWatchCommand(argv: string[]): Promise<number> {
           'watch',
           {
             battleId,
+            filterTokenIds,
+            filterActorIds,
             skipTurnKey: pendingSkip,
             skipOnDeckKey: pendingOnDeckSkip,
             lastRound,
@@ -137,7 +153,7 @@ export async function runWatchCommand(argv: string[]): Promise<number> {
           }
           case 'battle_started': {
             console.log(
-              `PL_BATTLE_STARTED battle=${d?.battleId ?? ''} round=${d?.round ?? ''} index=${d?.index ?? ''} token=${d?.tokenId ?? ''} name=${d?.name ?? ''} mine=${d?.mine ? 'yes' : 'no'}`
+              `PL_BATTLE_STARTED battle=${d?.battleId ?? ''} round=${d?.round ?? ''} index=${d?.index ?? ''} token=${d?.tokenId ?? ''} name=${d?.name ?? ''} mine=${(d?.rawMine ?? d?.mine) ? 'yes' : 'no'}`
             );
             return 0;
           }
