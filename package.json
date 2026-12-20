@@ -1,0 +1,31 @@
+{
+  "name": "fvtt-assistant",
+  "version": "1.0.1",
+  "description": "FVTT Assistant — zero-dependency native CDP CLI & Agent Skills for Foundry VTT 13 / dnd5e 5.x / Midi-QOL 13 (DM & PL modes)",
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "bin": {
+    "fvtt": "./dist/bin/fvtt.js",
+    "fvtt-dm": "./dist/bin/fvtt-dm.js",
+    "fvtt-pl": "./dist/bin/fvtt-pl.js"
+  },
+  "scripts": {
+    "build:dist": "node cli/scripts/emit-dist.mjs",
+    "prepack": "node cli/scripts/emit-dist.mjs"
+  },
+  "files": [
+    "dist/**",
+    "skills/**",
+    "config.example.json",
+    "manifest.json",
+    "README.md",
+    "ONBOARDING.md",
+    "PL-MODE.md",
+    "DEPENDENCIES.md",
+    "AGENT-SETUP.md",
+    "CHANGELOG.md"
+  ],
+  "dependencies": {}
+}

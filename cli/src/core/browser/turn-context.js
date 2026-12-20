@@ -78,6 +78,7 @@ return {
         hp: activeHp ? { value: activeHp.value ?? 0, max: activeHp.max ?? 0, temp: activeHp.temp ?? 0 } : undefined,
         concentration: C.extractConcentration(activeActor),
         resources: C.extractActorResources(activeActor),
+        itemUses: C.extractActorItemUses(activeActor),
         conditions: activeStatuses,
         availableActionIds: activeActions.availableActionIds
       }

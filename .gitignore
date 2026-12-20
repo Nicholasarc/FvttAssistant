@@ -2,6 +2,7 @@
 /.fvtt-assistant.json
 /.fvtt-assistant/
 /.tmp/
+/dist/
 /release/
 *.log
 

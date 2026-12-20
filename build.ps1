@@ -65,8 +65,22 @@ if (-not (Test-Path -LiteralPath (Join-Path $cliSrc 'bin\fvtt-dm.ts'))) {
 if (-not (Test-Path -LiteralPath (Join-Path $cliSrc 'bin\fvtt.ts'))) {
   throw ("缺少统一 CLI 根入口: {0}" -f (Join-Path $cliSrc 'bin\fvtt.ts'))
 }
+$rootPkgPath = Join-Path $pkg 'package.json'
+if (Test-Path -LiteralPath $rootPkgPath) {
+  $rootPkg = Get-Content -Raw -Encoding UTF8 -LiteralPath $rootPkgPath | ConvertFrom-Json
+  if ([string]$rootPkg.version -ne $version) {
+    throw ("package.json version ({0}) 与 manifest.json ({1}) 不一致" -f $rootPkg.version, $version)
+  }
+}
+$cliPkgPath = Join-Path $cliSrc 'package.json'
+if (Test-Path -LiteralPath $cliPkgPath) {
+  $cliPkg = Get-Content -Raw -Encoding UTF8 -LiteralPath $cliPkgPath | ConvertFrom-Json
+  if ([string]$cliPkg.version -ne $version) {
+    throw ("cli\package.json version ({0}) 与 manifest.json ({1}) 不一致" -f $cliPkg.version, $version)
+  }
+}
 if (Test-Path -LiteralPath (Join-Path $cliSrc 'node_modules')) {
-  throw 'cli\node_modules 不应存在：本 CLI 保持零运行时依赖，严禁打包外部依赖（arcanedesk-cli 等）。'
+  throw 'cli\node_modules 不应存在：本 CLI 保持零运行时依赖，严禁打包外部依赖。'
 }
 Write-Output ("BUILD mode={0} version={1} sourceSkills={2} manifestSkills={3} source={4}" -f $mode, $version, $srcNames.Count, $manifestSkills.Count, $sourceRoot)
 
@@ -121,7 +135,7 @@ $stage = Join-Path ([System.IO.Path]::GetTempPath()) ('fvtt-assistant-build-' + 
 $stagePkg = Join-Path $stage 'fvtt-assistant'
 try {
   New-Item -ItemType Directory -Force -Path $stagePkg | Out-Null
-  $rootFiles = @('README.md', 'ONBOARDING.md', 'PL-MODE.md', 'MAINTAINING.md', 'CHANGELOG.md', 'DEPENDENCIES.md', 'manifest.json', 'config.example.json', 'install.ps1', 'onboard.ps1', 'check.ps1', 'build.ps1')
+  $rootFiles = @('README.md', 'ONBOARDING.md', 'PL-MODE.md', 'MAINTAINING.md', 'CHANGELOG.md', 'DEPENDENCIES.md', 'AGENT-SETUP.md', 'manifest.json', 'package.json', 'config.example.json', 'install.ps1', 'onboard.ps1', 'check.ps1', 'build.ps1')
   foreach ($f in $rootFiles) {
     $src = Join-Path $pkg $f
     if (-not (Test-Path -LiteralPath $src)) { throw ("缺少包根文件: {0}" -f $f) }
@@ -136,14 +150,54 @@ try {
   [System.IO.Compression.ZipFile]::CreateFromDirectory($stagePkg, $zipPath, [System.IO.Compression.CompressionLevel]::Optimal, $true)
   $z = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
   try {
-    $hasPl = @($z.Entries | Where-Object { $_.FullName -eq 'fvtt-assistant/skills/fvtt-pl/SKILL.md' }).Count -gt 0
-    $hasDm = @($z.Entries | Where-Object { $_.FullName -eq 'fvtt-assistant/skills/fvtt-dm/SKILL.md' }).Count -gt 0
-    $hasActor = @($z.Entries | Where-Object { $_.FullName -eq 'fvtt-assistant/skills/fvtt-actor/SKILL.md' }).Count -gt 0
-    $hasCli = @($z.Entries | Where-Object { $_.FullName -eq 'fvtt-assistant/cli/bin/fvtt-pl.ts' }).Count -gt 0
-    $hasDmCli = @($z.Entries | Where-Object { $_.FullName -eq 'fvtt-assistant/cli/bin/fvtt-dm.ts' }).Count -gt 0
-    $bad = @($z.Entries | Where-Object { $_.FullName -match '/\.git/|/tests/|/release/|/node_modules/' }).Count
+    $normNames = @($z.Entries | ForEach-Object { $_.FullName -replace '\\', '/' })
+    $hasPl = @($normNames | Where-Object { $_ -eq 'fvtt-assistant/skills/fvtt-pl/SKILL.md' }).Count -gt 0
+    $hasDm = @($normNames | Where-Object { $_ -eq 'fvtt-assistant/skills/fvtt-dm/SKILL.md' }).Count -gt 0
+    $hasActor = @($normNames | Where-Object { $_ -eq 'fvtt-assistant/skills/fvtt-actor/SKILL.md' }).Count -gt 0
+    $hasCli = @($normNames | Where-Object { $_ -eq 'fvtt-assistant/cli/bin/fvtt-pl.ts' }).Count -gt 0
+    $hasDmCli = @($normNames | Where-Object { $_ -eq 'fvtt-assistant/cli/bin/fvtt-dm.ts' }).Count -gt 0
+    $bad = @($normNames | Where-Object { $_ -match '/\.git/|/tests/|/release/|/node_modules/' }).Count
     Write-Output ("ZIP {0} entries={1} bytes={2} hasPl={3} hasDm={4} hasActor={5} hasCli={6} hasDmCli={7} unwanted={8}" -f $zipPath, $z.Entries.Count, (Get-Item -LiteralPath $zipPath).Length, $hasPl, $hasDm, $hasActor, $hasCli, $hasDmCli, $bad)
   } finally { $z.Dispose() }
+
+  # 同时产出单文件 npm 安装包 .tgz（供朋友/Agent 一行 npm i -g 安装）
+  if (Test-Path -LiteralPath (Join-Path $pkg 'package.json')) {
+    $npmCmd = Get-Command npm -ErrorAction SilentlyContinue
+    if ($npmCmd) {
+      Push-Location -LiteralPath $pkg
+      $prevEap = $ErrorActionPreference
+      try {
+        $ErrorActionPreference = 'Continue'
+        $packOut = (& npm pack --silent --pack-destination $zipDir 2>&1 | Out-String).Trim()
+        $packExit = $LASTEXITCODE
+      } finally {
+        $ErrorActionPreference = $prevEap
+        Pop-Location
+      }
+      if ($packExit -ne 0) { throw ("npm pack 失败: " + $packOut) }
+      $tgzPath = Join-Path $zipDir ("fvtt-assistant-{0}.tgz" -f $version)
+      if (Test-Path -LiteralPath $tgzPath) {
+        Write-Output ("TGZ {0} bytes={1}" -f $tgzPath, (Get-Item -LiteralPath $tgzPath).Length)
+
+        # 同时产出朋友测试精简包（tgz + AGENT-SETUP.md）
+        $agentDoc = Join-Path $pkg 'AGENT-SETUP.md'
+        if (Test-Path -LiteralPath $agentDoc) {
+          $friendStage = Join-Path ([System.IO.Path]::GetTempPath()) ('fvtt-friend-build-' + [guid]::NewGuid().ToString('N'))
+          $friendZipPath = Join-Path $zipDir ("fvtt-assistant-friend-v{0}.zip" -f $version)
+          try {
+            New-Item -ItemType Directory -Force -Path $friendStage | Out-Null
+            Copy-Item -LiteralPath $tgzPath -Destination (Join-Path $friendStage (Split-Path -Leaf $tgzPath)) -Force
+            Copy-Item -LiteralPath $agentDoc -Destination (Join-Path $friendStage 'AGENT-SETUP.md') -Force
+            if (Test-Path -LiteralPath $friendZipPath) { Remove-Item -LiteralPath $friendZipPath -Force }
+            [System.IO.Compression.ZipFile]::CreateFromDirectory($friendStage, $friendZipPath, [System.IO.Compression.CompressionLevel]::Optimal, $false)
+            Write-Output ("FRIEND-ZIP {0} bytes={1}" -f $friendZipPath, (Get-Item -LiteralPath $friendZipPath).Length)
+          } finally {
+            Remove-Item -LiteralPath $friendStage -Recurse -Force -ErrorAction SilentlyContinue
+          }
+        }
+      }
+    }
+  }
 } finally {
   Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
 }

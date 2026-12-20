@@ -95,6 +95,7 @@ export interface DmTurnContext {
     hp?: { value?: number; max?: number; temp?: number };
     concentration?: unknown;
     resources?: Record<string, unknown>;
+    itemUses?: Record<string, { value: number; max: number }>;
     conditions?: string[];
     availableActionIds?: string[];
   };
@@ -124,6 +125,24 @@ export interface DmTokenActionEntry {
   [key: string]: unknown;
 }
 
+export interface CombatAttackOutcome {
+  d20?: unknown;
+  total?: number | null;
+  formula?: string | null;
+  mode?: 'adv' | 'dis' | 'normal';
+  isHit?: boolean | null;
+  isCritical?: boolean | null;
+  isFumble?: boolean | null;
+}
+
+export interface CombatBlockingDialog {
+  id: string;
+  title: string;
+  isReaction?: boolean;
+  text?: string;
+  buttons?: Array<{ index: number; action: string | null; label: string }>;
+}
+
 export interface DmUseActionResult {
   raw: string;
   ok: boolean;
@@ -132,7 +151,12 @@ export interface DmUseActionResult {
     status?: string;
     code?: string;
     message?: string;
-    damageRolled?: Array<{ formula?: string; total?: number }>;
+    attack?: CombatAttackOutcome | null;
+    hitTargets?: string[];
+    failedSaves?: string[];
+    savedTargets?: string[];
+    dialogs?: CombatBlockingDialog[];
+    damageRolled?: Array<{ formula?: string; total?: number; isCritical?: boolean }>;
     tokenDiffs?: Array<{
       tokenId?: string;
       name?: string;

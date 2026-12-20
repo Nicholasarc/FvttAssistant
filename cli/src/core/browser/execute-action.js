@@ -147,13 +147,8 @@ const wfo = {
 };
 if (attackRollMode === 'advantage') {
   wfo.advantage = true;
-  wfo.disadvantage = false;
 } else if (attackRollMode === 'disadvantage') {
   wfo.disadvantage = true;
-  wfo.advantage = false;
-} else if (attackRollMode === 'normal') {
-  wfo.advantage = false;
-  wfo.disadvantage = false;
 }
 
 const midiOptions = {
@@ -275,6 +270,7 @@ let outcomeCode = null;
 let outcomeMsg = null;
 let finalWf = null;
 let dialogFirstSeenAt = 0;
+let blockingDialogs = [];
 
 while (Date.now() < deadline) {
   const wf = findWorkflow();
@@ -300,12 +296,20 @@ while (Date.now() < deadline) {
 
   const newDialogs = C.findBlockingDialogs(beforeDialogIds);
   if (newDialogs.length > 0) {
+    const allCountdown = newDialogs.every((d) => d.isCountdown === true);
+    const allReactions = newDialogs.every((d) => d.isReaction === true);
+    // PL 模式：带倒计时的反应/豁免弹窗应由玩家自己在页面点击或等倒计时结束，不提前 1.5s 强退；
+    // DM 模式：反应/豁免弹窗尽快（450ms 待按钮渲染）回报给 AI 自主决策，避免白等消耗倒计时。
+    const effectiveGraceMs = plMode
+      ? (allCountdown ? timeoutMs : dialogGraceMs)
+      : (allReactions ? Math.min(dialogGraceMs, 450) : dialogGraceMs);
     if (!dialogFirstSeenAt) {
       dialogFirstSeenAt = Date.now();
-    } else if (Date.now() - dialogFirstSeenAt >= dialogGraceMs) {
+    } else if (Date.now() - dialogFirstSeenAt >= effectiveGraceMs) {
+      blockingDialogs = newDialogs;
       outcome = 'indeterminate';
       outcomeCode = 'RESOLVE_DIALOG';
-      outcomeMsg = `RESOLVE_DIALOG: 工作流因弹窗挂起（请玩家/DM 手动处理后再核对状态，禁止重放）: ${newDialogs.map((d) => d.title).join(', ')}`;
+      outcomeMsg = `RESOLVE_DIALOG: 工作流因弹窗挂起（请处理后再核对状态，禁止重放）: ${newDialogs.map((d) => d.title).join(', ')}`;
       break;
     }
   } else {
@@ -386,7 +390,15 @@ for (const [k, afterVal] of Object.entries(afterSlots)) {
 const damageRolled = [];
 if (Array.isArray(finalWf?.damageRolls) && finalWf.damageRolls.length > 0) {
   for (const r of finalWf.damageRolls) {
-    if (r) damageRolled.push({ formula: String(r.formula ?? ''), total: Number(r.total ?? 0) });
+    if (!r) continue;
+    const critFlag = typeof r.isCritical === 'boolean'
+      ? r.isCritical
+      : (typeof r.options?.isCritical === 'boolean' ? r.options.isCritical : undefined);
+    damageRolled.push({
+      formula: String(r.formula ?? ''),
+      total: Number(r.total ?? 0),
+      ...(critFlag !== undefined ? { isCritical: critFlag } : {})
+    });
   }
 } else {
   for (const m of newMessages) {
@@ -395,10 +407,87 @@ if (Array.isArray(finalWf?.damageRolls) && finalWf.damageRolls.length > 0) {
     const slice = mType === 'attack' && rolls.length > 1 ? rolls.slice(1) : (mType === 'attack' ? [] : rolls);
     for (const r of slice) {
       if (r && r.total != null) {
-        damageRolled.push({ formula: String(r.formula ?? ''), total: Number(r.total) });
+        const critFlag = typeof r.isCritical === 'boolean'
+          ? r.isCritical
+          : (typeof r.options?.isCritical === 'boolean' ? r.options.isCritical : undefined);
+        damageRolled.push({
+          formula: String(r.formula ?? ''),
+          total: Number(r.total),
+          ...(critFlag !== undefined ? { isCritical: critFlag } : {})
+        });
       }
     }
   }
+}
+
+function tokenNamesFromSet(col) {
+  if (!col) return [];
+  const out = [];
+  for (const t of C.toList(col)) {
+    const nm = String(t?.name ?? t?.document?.name ?? t?.id ?? '').trim();
+    if (nm) out.push(nm);
+  }
+  return out;
+}
+
+const midiAtkMsg = newMessages.find((m) => m?.flags?.['midi-qol']?.messageType === 'attack')
+  ?? newMessages.find((m) => m?.flags?.['midi-qol']?.d20AttackRoll != null || m?.flags?.['midi-qol']?.attackRoll != null)
+  ?? null;
+const midiAtkFlags = midiAtkMsg?.flags?.['midi-qol'] ?? null;
+
+const wfAtkRoll = finalWf?.attackRoll ?? null;
+const hitTargets = tokenNamesFromSet(finalWf?.hitTargets);
+const hasSave =
+  actionEntry.kind === 'save' ||
+  finalWf?.hasSave === true ||
+  (Array.isArray(finalWf?.saveRolls) && finalWf.saveRolls.length > 0);
+const failedSaves = hasSave ? tokenNamesFromSet(finalWf?.failedSaves) : [];
+const allSaves = hasSave ? tokenNamesFromSet(finalWf?.saves) : [];
+const failedSet = new Set(failedSaves);
+const savedTargets = allSaves.filter((n) => !failedSet.has(n));
+
+let attack = null;
+if (wfAtkRoll || midiAtkFlags) {
+  let d20 = finalWf?.d20AttackRoll ?? midiAtkFlags?.d20AttackRoll ?? null;
+  if (d20 == null && wfAtkRoll?.terms) {
+    const d20Term = Array.isArray(wfAtkRoll.terms)
+      ? wfAtkRoll.terms.find((t) => Number(t?.faces) === 20 && Array.isArray(t?.results))
+      : null;
+    if (d20Term) {
+      const active = d20Term.results.find((r) => r?.active !== false && !r?.discarded) ?? d20Term.results[0];
+      if (active?.result != null) d20 = active.result;
+    }
+  }
+  const totalRaw = wfAtkRoll?.total ?? midiAtkFlags?.attackRoll?.total ?? midiAtkMsg?.rolls?.[0]?.total ?? null;
+  const formula = String(wfAtkRoll?.formula ?? midiAtkFlags?.attackRoll?.formula ?? midiAtkMsg?.rolls?.[0]?.formula ?? '');
+  const advNum = wfAtkRoll?.options?.advantageMode ?? midiAtkFlags?.attackRoll?.options?.advantageMode ?? null;
+  const mode = advNum === 1 || /\b2d20kh\b/i.test(formula)
+    ? 'adv'
+    : advNum === -1 || /\b2d20kl\b/i.test(formula)
+      ? 'dis'
+      : 'normal';
+  const isCritical = typeof finalWf?.isCritical === 'boolean'
+    ? finalWf.isCritical
+    : typeof wfAtkRoll?.isCritical === 'boolean'
+      ? wfAtkRoll.isCritical
+      : (typeof midiAtkFlags?.isCritical === 'boolean' ? midiAtkFlags.isCritical : null);
+  const isFumble = typeof finalWf?.isFumble === 'boolean'
+    ? finalWf.isFumble
+    : typeof wfAtkRoll?.isFumble === 'boolean'
+      ? wfAtkRoll.isFumble
+      : (typeof midiAtkFlags?.isFumble === 'boolean' ? midiAtkFlags.isFumble : null);
+  const isHit = typeof midiAtkFlags?.isHit === 'boolean'
+    ? midiAtkFlags.isHit
+    : (finalWf?.hitTargets ? hitTargets.length > 0 : null);
+  attack = {
+    d20,
+    total: totalRaw != null ? Number(totalRaw) : null,
+    formula: formula || null,
+    mode,
+    isHit,
+    isCritical,
+    isFumble
+  };
 }
 
 const hadSideEffects =
@@ -447,6 +536,11 @@ return {
   code: outcomeCode,
   message: outcomeMsg,
   workflowState: workflowStateName(finalWf),
+  attack,
+  hitTargets,
+  failedSaves,
+  savedTargets,
+  dialogs: blockingDialogs,
   damageRolled,
   tokenDiffs,
   slotDiffs,

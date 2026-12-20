@@ -427,7 +427,42 @@ try {
     assert.equal(cdpServer.stats.measurePathCalls, 6);
     assert.equal(cdpServer.stats.wsConnections, 1);
     assert.match(r2.stdout, /ACTOR tok-gob1/);
+    assert.match(r2.stdout, /uses=\[Legendary Resistance \(3\/Day\)=3\/3\]/);
     assert.match(r2.stdout, /ACTIONS act:it-scim:act-scim-atk/);
+  });
+
+  await test('D1b state --brief 单 WS 紧凑侦查（uses + ActiveEffect + 最近掷骰 + 距）', async () => {
+    resetState((s) => {
+      s.actors['act-hero'].effects = [
+        { id: 'ef-sap', name: '劣势：下一次攻击（1Attack）', disabled: false, statuses: [], changes: [] }
+      ];
+      s.messages.push({
+        id: 'm-recent-1',
+        timestamp: Date.now(),
+        speaker: { token: 'tok-gob1', alias: 'Goblin 1' },
+        flags: {
+          'midi-qol': {
+            messageType: 'attack',
+            d20AttackRoll: 20,
+            attackRoll: { total: 24 },
+            isHit: true,
+            isCritical: true
+          }
+        },
+        rolls: [
+          { formula: '1d20 + 4', total: 24 },
+          { formula: '2d6 + 2', total: 11 }
+        ]
+      });
+    });
+    cdpServer.resetStats();
+    const r = await runNode(FVTT_DM_BIN, ['state', '--brief']);
+    assert.equal(r.code, 0);
+    assert.equal(cdpServer.stats.wsConnections, 1);
+    assert.match(r.stdout, /ACTIVE tok-gob1 .*uses=\[Legendary Resistance \(3\/Day\)=3\/3\]/);
+    assert.match(r.stdout, /\* FOE  Goblin 1\(tok-gob1\) .* \(2,2\) init=18/);
+    assert.match(r.stdout, /  ALLY Hero\(tok-hero\) .* \(3,2\) init=15 dist=5ft .*\{劣势：下一次攻击（1Attack）\}/);
+    assert.match(r.stdout, /RECENT Goblin 1: d20=20 total=24 hit=true crit=true dmg=\[2d6 \+ 2=11\]/);
   });
 
   // ==================== D2 actions / uses ====================
@@ -751,6 +786,108 @@ try {
     assert.match(r.stdout, /BONUS\[G1#2\]: disengage/);
     assert.match(r.stdout, /ACT\[G1#3\]: d20=15 total=19 hit=true/);
     assert.match(r.stdout, /ADVANCE\[G1\]: round=2 index=1/);
+  });
+
+  await test('D8c run 多连击逐击回显 d20/hit/crit/dmg 且自动同步 0HP NPC defeated', async () => {
+    resetState((s) => {
+      s.combats[0].turn = 1; // Hero 回合
+      s.actors['act-gob1'].hp.value = 10; // 两击各 6 点伤害直接打到 0HP
+    });
+    cdpServer.resetStats();
+    const planFile = path.join(tmpDir, 'plan-multi.json');
+    fs.writeFileSync(
+      planFile,
+      JSON.stringify({
+        battleId: 'cmb-1',
+        steps: [
+          {
+            tag: 'H',
+            tokenId: 'tok-hero',
+            round: 2,
+            advance: false,
+            ops: [
+              {
+                actions: [
+                  { actionId: 'act:it-sword:act-sword-atk', targetTokenIds: ['tok-gob1'] },
+                  { actionId: 'act:it-sword:act-sword-atk', targetTokenIds: ['tok-gob1'] }
+                ],
+                cost: 'action',
+                costLabel: 'Extra Attack'
+              }
+            ]
+          }
+        ]
+      })
+    );
+    const r = await runNode(FVTT_DM_BIN, ['run', '--file', planFile]);
+    assert.equal(r.code, 0);
+    assert.equal(cdpServer.stats.wsConnections, 1);
+    assert.match(r.stdout, /ACT\[H#1\.1\]: d20=15 total=19 hit=true crit=false \| dmg\[1d6 \+ 2=6\]/);
+    assert.match(r.stdout, /ACT\[H#1\.2\]: d20=15 total=19 hit=true crit=false \| dmg\[1d6 \+ 2=6\]/);
+    assert.doesNotMatch(r.stdout, /MULTIPLE_ROLLS|NO-ATTACK-MESSAGE/);
+    assert.match(r.stdout, /DEFEAT-SYNC Goblin 1 hp=0 defeated=true/);
+  });
+
+  await test('D8d run --help 输出 plan.json schema，indeterminate 返回 exit 5 并输出弹窗信息', async () => {
+    const h = await runNode(FVTT_DM_BIN, ['run', '--help']);
+    assert.equal(h.code, 0);
+    assert.match(h.stdout, /plan\.json 格式/);
+    assert.match(h.stdout, /"battleId"/);
+
+    resetState((s) => { (s as Record<string, unknown>).mockNextUseActionStatus = 'indeterminate'; });
+    const planFile = path.join(tmpDir, 'plan-ind.json');
+    fs.writeFileSync(
+      planFile,
+      JSON.stringify({
+        battleId: 'cmb-1',
+        steps: [
+          {
+            tag: 'G1',
+            tokenId: 'tok-gob1',
+            round: 2,
+            advance: false,
+            ops: [{ actionId: 'act:it-scim:act-scim-atk', targetTokenIds: ['tok-hero'], cost: 'action' }]
+          }
+        ]
+      })
+    );
+    const r = await runNode(FVTT_DM_BIN, ['run', '--file', planFile]);
+    assert.equal(r.code, 5);
+    assert.match(r.stdout, /INDETERMINATE/);
+    assert.match(r.stdout, /DIALOG id=dlg-ind-/);
+  });
+
+  await test('D15 dialog list 与 click（含 Midi-QOL 反应选项与按钮点击）', async () => {
+    resetState((s) => {
+      s.dialogs = [
+        {
+          id: 'dlg-react-eve',
+          title: '伊芙 伊芙 --------- 9',
+          text: '伊芙 can use a reaction',
+          options: [
+            { id: 'opt-shield', value: 'shield', label: 'Shield', checked: false },
+            { id: 'opt-oa', value: 'oa', label: 'Opportunity Attack', checked: false }
+          ],
+          buttons: [
+            { label: 'Yes', action: 'yes' },
+            { label: 'No', action: 'no' }
+          ]
+        }
+      ];
+    });
+    const ls = await runNode(FVTT_DM_BIN, ['dialog', 'list']);
+    assert.equal(ls.code, 0);
+    assert.match(ls.stdout, /DIALOG id=dlg-react-eve title="伊芙 伊芙 --------- 9" \[reaction,countdown\]/);
+    assert.match(ls.stdout, /options: \[0\]Shield \| \[1\]Opportunity Attack/);
+    assert.match(ls.stdout, /buttons: \[0\] "Yes" \(yes\) \| \[1\] "No" \(no\)/);
+
+    const ck = await runNode(FVTT_DM_BIN, ['dialog', 'click', '--option', 'Shield', '--button', 'Yes']);
+    assert.equal(ck.code, 0);
+    assert.match(ck.stdout, /DIALOG_CLICKED id=dlg-react-eve .* option="Shield" button="Yes" closed=true/);
+    const stAfter = cdpServer.readState() as { dialogs?: unknown[]; dialogClicks?: Array<{ button: string; selectedOptions: string[] }> };
+    assert.equal(stAfter.dialogs?.length, 0);
+    assert.deepEqual(stAfter.dialogClicks?.[0]?.selectedOptions, ['Shield']);
+    assert.equal(stAfter.dialogClicks?.[0]?.button, 'Yes');
   });
 
   // ==================== D9 template ====================

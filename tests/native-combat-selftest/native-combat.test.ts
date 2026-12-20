@@ -1099,14 +1099,32 @@ try {
     assert.equal(server.stats.wsConnections, 1, `expected 1 WS, got ${server.stats.wsConnections}`);
     assert.equal(server.stats.bringToFrontCalls, 1);
     assert.match(r.stdout, /AUTO-ATTACK-MODE disadvantage: attacker poisoned/);
-    assert.match(r.stdout, /USE Scimitar -> completed \| dmg: 1d8\+3=8 \| Ella hp 28->24 temp 4->0 \+\[bleeding\]/);
-    assert.match(r.stdout, /rea=1\/1/);
+    assert.match(r.stdout, /USE Scimitar -> completed \| d20=16 total=21 hit=true crit=false \| dmg: 1d8\+3=8 \| Ella hp 28->24 temp 4->0 \+\[bleeding\]/);
+    assert.match(r.stdout, /LEDGER R2 i0 \| Goblin 1 \[tok-gob1\].*rea=1\/1/);
+    assert.doesNotMatch(r.stdout, /Ella \[tok-pc\]/);
 
     assert.equal(server.state.useCalls.length, 1);
     assert.equal(server.state.useCalls[0]!.usage.midiOptions.workflowOptions.disadvantage, true);
+    assert.equal(server.state.useCalls[0]!.usage.midiOptions.workflowOptions.advantage, undefined);
     assert.deepEqual(Array.from(server.state.useCalls[0]!.targets), ['tok-pc']);
     // 完成后自动清空目标
     assert.deepEqual(Array.from(server.state.targetCalls[server.state.targetCalls.length - 1]!), []);
+  });
+
+  await test('N3a2 DM action --full-ledger 输出完整账本', async () => {
+    server.reset(buildInitialState('gm'));
+    writeConfig('gm', 'native');
+    const r = await runCli(FVTT_DM_BIN, [
+      'action',
+      '--token', 'tok-gob1',
+      '--item', 'Scimitar',
+      '--targets', 'tok-pc',
+      '--cost', 'action',
+      '--full-ledger'
+    ]);
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.stdout, /LEDGER cmb-native R2 i0/);
+    assert.match(r.stdout, /Ella \[tok-pc\]/);
   });
 
   await test('N3b DM action 升环施法（--spell-level 4）传递 usage.spell.slot 并校验空环阶拒绝', async () => {

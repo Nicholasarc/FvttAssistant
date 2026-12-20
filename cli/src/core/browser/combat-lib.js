@@ -405,6 +405,24 @@ const C = (() => {
     return out;
   }
 
+  function extractActorItemUses(actor) {
+    const out = {};
+    if (!actor) return out;
+    for (const item of toList(actor.items)) {
+      const u = item?.system?.uses;
+      if (!u || typeof u !== 'object') continue;
+      const max = Number(u.max ?? 0);
+      if (!Number.isFinite(max) || max <= 0) continue;
+      const spent = Number(u.spent ?? 0);
+      const val = u.value != null && Number.isFinite(Number(u.value))
+        ? Number(u.value)
+        : Math.max(0, max - (Number.isFinite(spent) ? spent : 0));
+      const label = String(item.name || item.id || '').trim();
+      if (label) out[label] = { value: val, max };
+    }
+    return out;
+  }
+
   function extractConcentration(actor) {
     if (!actor) return null;
     for (const e of toList(actor.effects)) {
@@ -414,6 +432,23 @@ const C = (() => {
     const statuses = actor.statuses instanceof Set ? Array.from(actor.statuses) : Array.from(actor.statuses ?? []);
     if (statuses.includes('concentrating')) return 'concentrating';
     return null;
+  }
+
+  const REACTION_DIALOG_RE = /---+\s*\d+|Reaction|Saving Throw|反应|豁免/i;
+
+  function extractDialogButtons(el) {
+    if (!el || typeof el.querySelectorAll !== 'function') return [];
+    const btns = Array.from(el.querySelectorAll('button'));
+    const out = [];
+    for (const b of btns) {
+      if (b.disabled) continue;
+      if (b.classList?.contains?.('header-control') || b.getAttribute?.('data-action') === 'close') continue;
+      const label = String(b.innerText ?? b.textContent ?? '').replace(/\s+/g, ' ').trim();
+      const action = String(b.getAttribute?.('data-action') ?? b.getAttribute?.('data-button') ?? '').trim();
+      if (!label && !action) continue;
+      out.push({ index: out.length, action: action || null, label: label || action });
+    }
+    return out;
   }
 
   function findBlockingDialogs(excludeIds = null) {
@@ -426,14 +461,25 @@ const C = (() => {
       if (wid && seen.has(wid)) return;
       const title = String(w.title ?? '');
       const ctorName = String(w.constructor?.name ?? '');
-      const tagName = String(w.element?.tagName ?? '').toUpperCase();
+      const el = w.element?.[0] ?? w.element ?? null;
+      const tagName = String(el?.tagName ?? '').toUpperCase();
+      const bodyText = String(el?.innerText ?? el?.textContent ?? '').replace(/\s+/g, ' ').trim();
       const isDialogCtor = /Dialog/i.test(ctorName);
       const isDialogEl =
         tagName === 'DIALOG' ||
-        !!(w.element?.matches?.('dialog[open]') || w.element?.innerText?.includes?.('can use a reaction'));
+        !!(el?.matches?.('dialog[open]') || bodyText.includes('can use a reaction'));
       if (BLOCKING_DIALOG_RE.test(title) || isDialogCtor || isDialogEl) {
         if (wid) seen.add(wid);
-        found.push({ id: wid || title || ctorName || 'dialog', title: title || ctorName || wid || 'dialog' });
+        const isCountdown = /---+\s*\d+/.test(title);
+        const isReaction = isCountdown || REACTION_DIALOG_RE.test(title) || bodyText.includes('can use a reaction');
+        found.push({
+          id: wid || title || ctorName || 'dialog',
+          title: title || ctorName || wid || 'dialog',
+          isReaction,
+          isCountdown,
+          text: bodyText ? bodyText.slice(0, 180) : '',
+          buttons: extractDialogButtons(el)
+        });
       }
     };
     try {
@@ -549,6 +595,7 @@ const C = (() => {
     buildActionEntry,
     extractActorActions,
     extractActorResources,
+    extractActorItemUses,
     extractConcentration,
     findBlockingDialogs,
     resolveItemAndActivity,

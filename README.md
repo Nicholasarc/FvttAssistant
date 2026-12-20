@@ -97,6 +97,15 @@ pwsh -File .\onboard.ps1
 
 ## 版本
 
+v1.0.1 — 2026-12-20。朋友一键分发包 + 实战打磨与 Midi-QOL / DAE 自动化收束（离线 125 项全绿）：
+- **朋友小范围测试 / AI Agent 一键分发包**：新增根目录 `package.json`、纯 Node 24 零依赖 JS 发射器 `cli/scripts/emit-dist.mjs`、`AGENT-SETUP.md` 与 `fvtt onboard --agent <auto|agents|claude|codex|cursor|antigravity>`（PL 模式默认端口 `9334`）；`build.ps1` 自动同步产出 `release\fvtt-assistant-<version>.tgz` 与朋友精简包 `fvtt-assistant-friend-v<version>.zip`。
+- **PL / DM 反应与豁免弹窗分工（决策全留给 AI）**：`combat-lib.js` / `execute-action.js` 区分带倒计时的 Midi-QOL 反应/豁免窗与配置窗——PL 模式等待玩家自行点击或倒计时结束，不再 1.5s 误早退；DM 模式快速回传弹窗文本、单选/复选项与按钮，并新增仅 DM 可用的薄原语 `fvtt-dm dialog list|click` 供授权代操时由 AI 自主决策点击。
+- **战斗回显、批处理与紧凑侦查修复**：
+  - `execute-action.js` 透传 `d20/total/[ADV|DIS]/hit/crit`、豁免结果、`DamageRoll.isCritical` 且不再覆盖对侧优劣势，修复非豁免动作误报幽灵 `failedSaves`；
+  - `fvtt-dm action` / `template` 默认打印单行当前行动者账本余量（完整表用 `--full-ledger`）、未命中不误显伤害、重击标记不一致时打印 `WARN CRIT_DAMAGE_FLAG_FALSE`；
+  - `fvtt-dm run` 补齐 `--help` 中的 `plan.json` schema 示例、修复多连击吞输出 Bug、自动同步 0HP NPC `DEFEAT-SYNC`、`indeterminate` 统一返回退出码 `5`；
+  - `fvtt-dm state --brief` 单 WS 返回按先攻排序的存活单位（带 `*`、`(col,row)`、`init`、ActiveEffects）、`itemUses`、经济余量与最近 3 条掷骰；新增内置 DAE 模板 `disadvantage-attack-1attack.json`，同步更新 `fvtt-dm` Skill 与 `references/combat-pc.md`。
+
 v1.0.0 — 2026-12-20。原生战斗引擎全量替换，**彻底脱离 `arcanedesk-cli`**（零外部 CLI 依赖、零第三方 npm 依赖；离线 119 项全绿 + 真实 Foundry `13.351` / `dnd5e 5.3.3` / `Midi-QOL 13.0.63` / `Plutonium 2.18.3.v13` / `Babele 2.9.1` 实机验收通过）：
 - **原生战斗引擎（`cli/src/core/native-combat.ts` + `cli/src/core/browser/*.js`）**：
   - 全量原生实现 `turn-context` / `battle-context` / `token-actions` / `next-turn`（`game.combat.nextTurn()`）与 `useDmAction` / `executeDmTurn` / `executePlTurn`，支持复用调用方单条 `CdpSession` WebSocket。

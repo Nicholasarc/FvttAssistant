@@ -1,0 +1,9 @@
+{
+  "name": "劣势：下一次攻击（1Attack）",
+  "changes": [
+    { "key": "flags.midi-qol.disadvantage.attack.all", "mode": 0, "value": "true" }
+  ],
+  "flags": { "dae": { "specialDuration": ["1Attack"] } },
+  "duration": { "rounds": 1 },
+  "transfer": false
+}

@@ -96,3 +96,19 @@ export function formatLedger(ledger: DeputyLedger | null | undefined): string {
   }
   return lines.join('\n');
 }
+
+export function formatLedgerTokenLine(ledger: DeputyLedger | null | undefined, tokenId: string): string {
+  if (!ledger) return 'LEDGER (none)';
+  const e = ledger.combatants?.[tokenId];
+  if (!e || !e.state || !e.max) {
+    return `LEDGER ${ledger.battleId} R${ledger.round} i${ledger.turnIndex} events=${Array.isArray(ledger.events) ? ledger.events.length : 0}`;
+  }
+  const s = e.state;
+  const m = e.max;
+  const lair = Number(m.lair) > 0
+    ? ` lair=${s.lairRound === ledger.round ? Number(s.lairUsed || 0) : 0}/${m.lair}`
+    : '';
+  const leg = Number(m.legendary) > 0 ? ` leg=${s.legendaryUsed}/${m.legendary}` : '';
+  const lr = Number(m.legendaryResistance) > 0 ? ` lr=${s.lrUsed}/${m.legendaryResistance}` : '';
+  return `LEDGER R${ledger.round} i${ledger.turnIndex} | ${e.name} [${e.tokenId}] act=${s.actionUsed}/${m.action} bon=${s.bonusUsed}/${m.bonus} rea=${s.reactionUsed}/${m.reaction} move=${s.movementUsedFt}/${m.movementFt}ft${leg}${lr}${lair}`;
+}

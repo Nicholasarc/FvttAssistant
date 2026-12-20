@@ -3,7 +3,7 @@ import { getCombatEngine } from '../core/combat-engine.ts';
 import { CdpSession } from '../core/cdp.ts';
 import { CliError, extractErrorMessage } from '../core/errors.ts';
 import { loadDmConfig, parseFloatArg, parseIntArg } from './guards.ts';
-import { formatLedger, saveLedgerMirror, type DeputyLedger } from './ledger-mirror.ts';
+import { formatLedger, formatLedgerTokenLine, saveLedgerMirror, type DeputyLedger } from './ledger-mirror.ts';
 import { runDmSnippet } from './snippets.ts';
 
 const VALID_COSTS = new Set(['none', 'action', 'bonus', 'reaction', 'legendary', 'lair', 'legendaryResistance']);
@@ -53,6 +53,7 @@ function printHelp(): void {
       '  --label <text>            账本标签',
       '  --detail <text>           账本详情',
       '  --dry-run                 只预检定位，不放模板不扣账',
+      '  --full-ledger             落账后打印完整全员账本（默认仅打印当前行动者单行余量）',
       '  --timeout-ms <ms>         工作流等待超时（默认 90000）',
       '  --poll-ms <ms>            轮询间隔（默认 400）',
       '  --config <path>           指定配置文件路径'
@@ -82,6 +83,7 @@ export async function runTemplateCommand(argv: string[]): Promise<number> {
       label: { type: 'string', default: '' },
       detail: { type: 'string', default: '' },
       'dry-run': { type: 'boolean', default: false },
+      'full-ledger': { type: 'boolean', default: false },
       'timeout-ms': { type: 'string', default: '90000' },
       'poll-ms': { type: 'string', default: '400' },
       config: { type: 'string' },
@@ -329,7 +331,7 @@ export async function runTemplateCommand(argv: string[]): Promise<number> {
         `DEFEAT-SYNC ${d2.defeatSync!.map((x) => `${x.name} hp=${x.hp} defeated=${String(x.defeated)}`).join('; ')}`
       );
     }
-    console.log(formatLedger(d2.ledger));
+    console.log(values['full-ledger'] ? formatLedger(d2.ledger) : formatLedgerTokenLine(d2.ledger, tokenId));
     return 0;
   } finally {
     session.close();

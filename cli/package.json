@@ -1,6 +1,6 @@
 {
   "name": "fvtt-assistant-cli",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Thin Node/TS CLI for FVTT Assistant (zero runtime dependencies; 100% native CDP combat & world engine for Foundry VTT 13 / dnd5e 5.3.3 / Midi-QOL 13)",
   "type": "module",
   "engines": {

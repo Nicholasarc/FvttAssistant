@@ -74,6 +74,9 @@ if (op === 'post') {
     const hp = t.actor.system.attributes.hp || {};
     hps[t.id] = { name: t.name, hp: hp.value, max: hp.max, temp: hp.temp || 0 };
   }
+  const defeatSync = c && typeof D !== 'undefined' && typeof D.syncDefeated === 'function'
+    ? await D.syncDefeated(c, {})
+    : [];
   return {
     round: c?.round ?? null,
     turnIndex: c?.turn ?? null,
@@ -81,7 +84,8 @@ if (op === 'post') {
     turnName: c?.combatant?.name ?? null,
     started: !!c?.started,
     msgs,
-    hps
+    hps,
+    defeatSync
   };
 }
 

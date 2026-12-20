@@ -991,7 +991,50 @@ export class FakeDmCdpServer {
           syncIn();
           const m = new Map();
           for (const d of st.dialogs || []) {
-            m.set(d.id || d.title, { id: d.id, title: d.title, rendered: true, element: null });
+            const btnEls = (d.buttons || []).map((b) => ({
+              disabled: false,
+              innerText: b.label,
+              textContent: b.label,
+              getAttribute: (k) => (k === 'data-action' ? (b.action || null) : null),
+              click() {
+                st.dialogClicks = st.dialogClicks || [];
+                st.dialogClicks.push({
+                  id: d.id,
+                  button: b.label,
+                  selectedOptions: (d.options || []).filter((o) => o.checked).map((o) => o.label)
+                });
+                st.dialogs = (st.dialogs || []).filter((x) => x.id !== d.id);
+                syncOut();
+              }
+            }));
+            const optEls = (d.options || []).map((o) => ({
+              disabled: false,
+              type: o.type || 'radio',
+              id: o.id || '',
+              value: o.value || o.label,
+              get checked() { return !!o.checked; },
+              set checked(v) { o.checked = !!v; },
+              parentElement: { innerText: o.label, textContent: o.label },
+              click() {
+                for (const other of d.options || []) {
+                  if ((o.type || 'radio') === 'radio') other.checked = false;
+                }
+                o.checked = true;
+              },
+              dispatchEvent() {}
+            }));
+            const el = {
+              tagName: 'DIALOG',
+              innerText: d.text || d.title || '',
+              textContent: d.text || d.title || '',
+              matches: (sel) => sel === 'dialog[open]',
+              querySelectorAll(sel) {
+                if (sel === 'button') return btnEls;
+                if (sel.includes('input')) return optEls;
+                return [];
+              }
+            };
+            m.set(d.id || d.title, { id: d.id, title: d.title, rendered: true, element: el });
           }
           return m;
         }

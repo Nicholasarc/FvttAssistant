@@ -46,34 +46,50 @@ function printHelp(): void {
     [
       '用法: fvtt-dm run (--file <plan.json> | --json <str>) [options]',
       '',
-      'FVTT 战斗回合批处理执行器（单 WS 复用前置 Guard / move / disengage / postJs / 账本入账）:',
+      'FVTT 战斗回合批处理执行器（单 WS 复用前置 Guard / move / disengage / 多连击 / 同步 defeated / 账本入账 / 过回合）:',
       '  --file <path>      计划 JSON 文件路径（Windows 推荐）',
       '  --json <str>       内联计划 JSON 字符串',
       '  --dry-run          只校验计划并打印当前回合，不写世界',
       '  --tags-file <path> 自定义标签文件',
       '  --skip-guard       跳过常规 op/advance 前置 Guard（仍保留 skip 0HP 校验）',
       '  --ignore-dialogs   忽略非阻断弹窗检查',
-      '  --config <path>    指定配置文件路径'
+      '  --config <path>    指定配置文件路径',
+      '',
+      'plan.json 格式（每个 op 只能含 move / bonus / actionId / actions 四选一；advance 默认 true）:',
+      '  {',
+      '    "battleId": "<combatId>",',
+      '    "steps": [{',
+      '      "tag": "雷恩", "tokenId": "<tokenId>", "round": 3, "advance": true,',
+      '      "ops": [',
+      '        { "move": [1400, 1100] },',
+      '        { "bonus": "disengage" },',
+      '        { "actionId": "act:<itemId>:<activityId>", "targetTokenIds": ["<targetId>"], "input": { "spellLevel": 2 }, "cost": "action", "costLabel": "长剑" },',
+      '        { "actions": [{ "actionId": "act:...", "targetTokenIds": ["..."] }, { "actionId": "act:...", "targetTokenIds": ["..."] }], "cost": "action" }',
+      '      ]',
+      '    }]',
+      '  }'
     ].join('\n')
   );
 }
 
+const PLAN_SCHEMA_HINT = '（合法格式: {"battleId":"<id>","steps":[{"tokenId":"<id>","round":1,"advance":true,"ops":[{"move":[x,y]}|{"bonus":"disengage"}|{"actionId":"act:item:act","targetTokenIds":["<id>"],"cost":"action"}|{"actions":[...]}]}]}；详见 fvtt-dm run --help）';
+
 function validatePlan(plan: RunnerPlan): void {
   if (!plan || !Array.isArray(plan.steps) || plan.steps.length === 0) {
-    throw new CliError('PLAN_EMPTY', '计划为空', 2);
+    throw new CliError('PLAN_EMPTY', `计划为空${PLAN_SCHEMA_HINT}`, 2);
   }
   if (!plan.battleId || !/^[A-Za-z0-9_-]+$/.test(plan.battleId)) {
-    throw new CliError('INVALID_BATTLE_ID', `非法 battleId: ${String(plan.battleId ?? '')}`, 2);
+    throw new CliError('INVALID_BATTLE_ID', `非法 battleId: ${String(plan.battleId ?? '')}${PLAN_SCHEMA_HINT}`, 2);
   }
   for (const s of plan.steps) {
     if (!s.tokenId || !/^[A-Za-z0-9_-]+$/.test(s.tokenId) || !Array.isArray(s.ops)) {
-      throw new CliError('INVALID_STEP', `非法 step: ${JSON.stringify(s)}`, 2);
+      throw new CliError('INVALID_STEP', `非法 step: ${JSON.stringify(s)}${PLAN_SCHEMA_HINT}`, 2);
     }
     for (const o of s.ops) {
       const kinds = ['move', 'bonus', 'actionId', 'actions'].filter(
         (k) => (o as Record<string, unknown>)[k] !== undefined && (o as Record<string, unknown>)[k] !== null
       );
-      if (kinds.length !== 1) throw new CliError('INVALID_OP', `每个 op 只能包含一种操作: ${JSON.stringify(o)}`, 2);
+      if (kinds.length !== 1) throw new CliError('INVALID_OP', `每个 op 只能包含一种操作: ${JSON.stringify(o)}${PLAN_SCHEMA_HINT}`, 2);
       if (o.move !== undefined) {
         if (!Array.isArray(o.move) || o.move.length !== 2 || !o.move.every((v) => Number.isInteger(v))) {
           throw new CliError('INVALID_MOVE', `move 必须是 [int, int]: ${JSON.stringify(o.move)}`, 2);
@@ -321,7 +337,30 @@ export async function runRunnerCommand(argv: string[]): Promise<number> {
           const t0 = Date.now();
           const { raw, parsed: exec } = await engine.executeDmTurn(cfg, actionsArr, false, undefined, session);
           if (exec.status !== 'completed') {
-            console.log(`STOP[${tag}#${opIndex}]: execute-turn status=${exec.status ?? ''} raw=${raw.slice(0, 500)}`);
+            const isInd = exec.status === 'indeterminate' || exec.status === 'partial';
+            const resList = Array.isArray(exec.results)
+              ? (exec.results as Array<{
+                  dialogs?: Array<{
+                    id: string;
+                    title: string;
+                    text?: string;
+                    buttons?: Array<{ index: number; label: string }>;
+                  }>;
+                }>)
+              : [];
+            const dialogs = resList.flatMap((x) => x.dialogs ?? []);
+            console.log(
+              `STOP[${tag}#${opIndex}]: execute-turn status=${exec.status ?? ''} code=${exec.code ?? ''} message=${exec.message ?? raw.slice(0, 300)}`
+            );
+            for (const dlg of dialogs) {
+              const btnStr = (dlg.buttons ?? []).map((b) => `[${b.index}] "${b.label}"`).join(' | ');
+              console.log(`  DIALOG id=${dlg.id} title="${dlg.title}" buttons=[${btnStr}]`);
+              if (dlg.text) console.log(`    text: ${dlg.text}`);
+            }
+            if (isInd) {
+              console.log('INDETERMINATE — 状态不确定，禁止重放；若为反应/豁免弹窗请先用 fvtt-dm dialog list/click 或待玩家处理后再回读 state --brief');
+              return 5;
+            }
             return 2;
           }
 
@@ -339,12 +378,9 @@ export async function runRunnerCommand(argv: string[]): Promise<number> {
               rolls: Array<{ formula?: string; total?: number }>;
             }>;
             hps: Record<string, { name: string; hp: number; max: number; temp: number }>;
-          }>(session, 'runner-helpers', { op: 'post', floor: t0, source: tid });
+            defeatSync?: Array<{ name: string; hp: number; defeated: boolean }>;
+          }>(session, 'runner-helpers', { op: 'post', floor: t0, source: tid }, { withLib: true });
 
-          const m = pd.msgs.length === 1 ? pd.msgs[0]! : null;
-          if (pd.msgs.length > 1) console.log('MULTIPLE_ROLLS: see events.jsonl or chat');
-
-          const dmgRolls = m ? m.rolls.slice(1).map((x) => `${x.formula ?? ''}=${x.total ?? ''}`) : [];
           const targetIds = Array.from(new Set(actionsArr.flatMap((a) => a.targetTokenIds)));
           const hpNotes = targetIds.map((tt) => {
             const bh = hpNow.has(tt) ? hpNow.get(tt) : null;
@@ -356,13 +392,46 @@ export async function runRunnerCommand(argv: string[]): Promise<number> {
             hpNow.set(k, Number(v.hp));
           }
 
-          if (m) {
+          const nextSuffix = `next=${pd.turnName ?? ''}(${pd.turnTokenId ?? ''}) r${pd.round ?? ''} idx${pd.turnIndex ?? ''}`;
+          if (pd.msgs.length === 1) {
+            const m = pd.msgs[0]!;
+            const dmgRolls = m.rolls.slice(1).map((x) => `${x.formula ?? ''}=${x.total ?? ''}`);
             console.log(
-              `ACT[${tag}#${opIndex}]: d20=${String(m.d20 ?? '')} total=${m.total ?? ''} hit=${String(m.isHit)} crit=${String(m.isCritical)} | dmg[${dmgRolls.join(',')}] | ${hpNotes.join('; ')} | next=${pd.turnName ?? ''}(${pd.turnTokenId ?? ''}) r${pd.round ?? ''} idx${pd.turnIndex ?? ''}`
+              `ACT[${tag}#${opIndex}]: d20=${String(m.d20 ?? '')} total=${m.total ?? ''} hit=${String(m.isHit)} crit=${String(m.isCritical)} | dmg[${dmgRolls.join(',')}] | ${hpNotes.join('; ')} | ${nextSuffix}`
             );
+          } else if (pd.msgs.length > 1) {
+            for (let mi = 0; mi < pd.msgs.length; mi++) {
+              const m = pd.msgs[mi]!;
+              const dmgRolls = m.rolls.slice(1).map((x) => `${x.formula ?? ''}=${x.total ?? ''}`);
+              console.log(
+                `ACT[${tag}#${opIndex}.${mi + 1}]: d20=${String(m.d20 ?? '')} total=${m.total ?? ''} hit=${String(m.isHit)} crit=${String(m.isCritical)} | dmg[${dmgRolls.join(',')}]`
+              );
+            }
+            console.log(`ACT[${tag}#${opIndex}]: ${hpNotes.join('; ')} | ${nextSuffix}`);
           } else {
+            const resList = Array.isArray(exec.results)
+              ? (exec.results as Array<{
+                  damageRolled?: Array<{ formula?: string; total?: number }>;
+                  failedSaves?: string[];
+                  savedTargets?: string[];
+                }>)
+              : [];
+            const fallbackDmg = resList
+              .flatMap((x) => x.damageRolled ?? [])
+              .map((x) => `${x.formula ?? ''}=${x.total ?? ''}`);
+            const failSaves = resList.flatMap((x) => x.failedSaves ?? []);
+            const passSaves = resList.flatMap((x) => x.savedTargets ?? []);
+            const bits: string[] = [];
+            if (failSaves.length) bits.push(`fail=[${failSaves.join(',')}]`);
+            if (passSaves.length) bits.push(`pass=[${passSaves.join(',')}]`);
+            if (fallbackDmg.length) bits.push(`dmg[${fallbackDmg.join(',')}]`);
+            if (bits.length === 0) bits.push('OK');
+            console.log(`ACT[${tag}#${opIndex}]: ${bits.join(' | ')} | ${hpNotes.join('; ')} | ${nextSuffix}`);
+          }
+
+          if ((pd.defeatSync ?? []).length > 0) {
             console.log(
-              `ACT[${tag}#${opIndex}]: NO-ATTACK-MESSAGE | ${hpNotes.join('; ')} | next=${pd.turnName ?? ''}(${pd.turnTokenId ?? ''}) r${pd.round ?? ''} idx${pd.turnIndex ?? ''}`
+              `DEFEAT-SYNC ${pd.defeatSync!.map((x) => `${x.name} hp=${x.hp} defeated=${String(x.defeated)}`).join('; ')}`
             );
           }
 

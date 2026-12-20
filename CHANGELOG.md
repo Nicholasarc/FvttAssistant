@@ -7,17 +7,37 @@
 ## [Unreleased]
 
 ### 当前进度
-- v1.0.0 已正式发布（全量原生 CDP 战斗引擎 + 彻底脱离 `arcanedesk-cli` + `fvtt-dm next-turn`，全量 120 项离线回归与真实 Foundry DM/备团/建卡/Plutonium/完整 1 轮 7 单位实战闭环实机验收通过）。
+- v1.0.1 已发布；待在独立非 GM 玩家窗口（9334）完成 PL 模式真机实测。
 
 ### 已知问题 / 待改进
-1. **PL 原生战斗引擎待非 GM 玩家端真机补测**：PL 侧 `combat-lib.js` / `turn-context.js` / `battle-context.js` / `execute-action.js` 与 DM 侧共享同一套已在真机验收的核心执行器，且已通过 70 项离线原生 CDP 回归（`pl-cli.test.ts` 53 + `native-combat.test.ts` 17）；尚未在独立非 GM 玩家窗口（9334）跑一次真机 PL 攻击/升环/反应复核。
+1. **PL 原生战斗引擎待非 GM 玩家端真机补测**：PL 侧 `combat-lib.js` / `turn-context.js` / `battle-context.js` / `execute-action.js` 与 DM 侧共享同一套核心执行器，且已通过 71 项离线原生 CDP 回归（`pl-cli.test.ts` 53 + `native-combat.test.ts` 18）；尚未在独立非 GM 玩家窗口（9334）跑一次真机 PL 攻击/升环/倒计时反应复核。
 2. **宿主 Job Object 会回收 detached 弹窗子进程**：部分 Agent 宿主在 `watch` 退出时会杀死进程树，导致 `notify.ts` 的 `detached` `powershell.exe` 来不及启动。
 3. **`cast-prompt` 弹窗可能开在后台 Chrome 窗口**：已加 `bringToFront()` + `window.focus()` + 同名去重，但如果 Chrome 本身在系统后台，Windows 仍可能只闪烁任务栏而不强制抢焦点。
 4. **Windows PowerShell 调 `fvtt*.cmd --json` 会被 `cmd.exe` 剥离双引号**：推荐 Windows 下始终使用 `--file <path>`。
 5. **待补自动化测试**：`cast-prompt` 与 `notify-win.ps1` 交互按钮目前靠真机实测，尚未加入离线回归 harness。
 
 ### 下一步待办
-- [ ] 可选：在独立 PL 非 GM Chrome（9334）跑一次 `fvtt-pl status --actions` / `recommend` / `execute --confirm` 真机复核。
+- [ ] 在独立 PL 非 GM Chrome（9334）跑一次 `fvtt-pl status --actions` / `recommend` / `execute --confirm` 真机复核。
+
+---
+
+## [v1.0.1] - 2026-12-20
+
+### 核心变更（朋友一键分发包 + 实战打磨与 Midi-QOL / DAE 自动化收束；全量 125 项离线回归 + 语法与构建门禁全绿）
+- **朋友小范围测试 / AI Agent 一键分发包**：
+  - 新增根目录 [package.json](package.json) 与零依赖纯 Node 24 JS 发射器 [cli/scripts/emit-dist.mjs](cli/scripts/emit-dist.mjs)（`prepack` 时将 `cli/` 转为纯 ESM JS `dist/`，零第三方构建/运行依赖、零安装生命周期脚本警告）。
+  - [build.ps1](build.ps1) 自动同步校验 `manifest.json` / `package.json` / `cli/package.json` 版本号并同步生成 `release\fvtt-assistant-<version>.tgz` 与朋友精简包 `release\fvtt-assistant-friend-v<version>.zip`。
+  - [cli/src/core/onboard.ts](cli/src/core/onboard.ts) 新增 `--agent <auto|agents|claude|codex|cursor|antigravity>` 技能目录预设，且 `--mode pl` 默认端口自动设为 `9334`；新增 [AGENT-SETUP.md](AGENT-SETUP.md)。
+- **PL / DM 反应与豁免弹窗分工（所有战术决策留给 AI，自动化收束到 Midi-QOL / DAE）**：
+  - [cli/src/core/browser/combat-lib.js](cli/src/core/browser/combat-lib.js) 与 [cli/src/core/browser/execute-action.js](cli/src/core/browser/execute-action.js)：区分带倒计时的 Midi-QOL 反应/豁免窗与配置弹窗——PL 模式等待玩家自行在画面点击或倒计时结束（不再 1.5s 误早退），DM 模式 450ms 快速回传弹窗正文、选项与按钮清单；不再强设对侧 `advantage/disadvantage=false`，交由 Midi-QOL / DAE 自然抵销。
+  - 新增仅 DM 可用的薄弹窗原语 [cli/src/dm/dialog.ts](cli/src/dm/dialog.ts) / [cli/src/dm/browser/dialog.js](cli/src/dm/browser/dialog.js)（`fvtt-dm dialog list` / `click --button ... [--option ...]`），零内置决策状态机。
+- **战斗输出、批处理与紧凑侦查修复**：
+  - `execute-action.js` / `combat-engine.ts` / `native-combat.ts` 结构化回传 `attack`（`d20`/`total`/`mode`/`isHit`/`isCritical`/`isFumble`）、`hitTargets`、`failedSaves`（修复非豁免动作幽灵 `failedSaves`）、`savedTargets`、`dialogs` 与 `DamageRoll.isCritical`；`combat-lib.js` / `turn-context.js` 补读 `item.system.uses`。
+  - [cli/src/dm/action.ts](cli/src/dm/action.ts) / [cli/src/dm/template.ts](cli/src/dm/template.ts) / [cli/src/dm/ledger-mirror.ts](cli/src/dm/ledger-mirror.ts)：`USE` 行直接回显命中/优劣势/重击与槽位变化、未命中不误显伤害、重击标记不一致时告警 `WARN CRIT_DAMAGE_FLAG_FALSE`；默认仅打印单行当前行动者账本余量（完整表用 `--full-ledger`）。
+  - [cli/src/dm/runner.ts](cli/src/dm/runner.ts) / [cli/src/dm/browser/runner-helpers.js](cli/src/dm/browser/runner-helpers.js)：`--help` 与校验报错补齐 `plan.json` schema 示例；修复多连击吞攻击日志 Bug；自动同步 0HP NPC `DEFEAT-SYNC`；`indeterminate` 统一返回退出码 `5` 并输出阻塞弹窗。
+  - [cli/src/dm/state.ts](cli/src/dm/state.ts) / [cli/src/dm/browser/state.js](cli/src/dm/browser/state.js)：新增单 WS `fvtt-dm state --brief`（按先攻排序带 `*`、`(col,row)`、`init`、ActiveEffects、`itemUses`、经济余量与最近 3 条有效掷骰）。
+  - 新增内置 DAE 模板 [cli/assets/effect-templates/disadvantage-attack-1attack.json](cli/assets/effect-templates/disadvantage-attack-1attack.json)；更新 [skills/fvtt-dm/SKILL.md](skills/fvtt-dm/SKILL.md) 授权分级与 Midi-QOL 收束原则，清理 [skills/fvtt-dm/references/combat-pc.md](skills/fvtt-dm/references/combat-pc.md) 旧 `.ps1` 残留。
+- **离线回归**：`native-combat` **18/18**、`dm-cli` **38/38**、`pl-cli` **53/53**、`extended-cli` **16/16**（合计 **125 passed, 0 failed**）+ `session.test.cjs` + `run-tests.ps1` + `build.ps1 -CheckOnly` 全绿。
 
 ---
 

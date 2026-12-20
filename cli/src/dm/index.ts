@@ -4,6 +4,7 @@ import { runActionCommand } from './action.ts';
 import { runActionsCommand, runUsesCommand } from './actions.ts';
 import { runActorsCommand } from './actors.ts';
 import { runAoeCommand } from './aoe.ts';
+import { runDialogCommand } from './dialog.ts';
 import { runEffectCommand } from './effect.ts';
 import { runEncounterCommand } from './encounter.ts';
 import { runJournalCommand } from './journal.ts';
@@ -24,7 +25,7 @@ import { runWatchCommand } from './watch.ts';
 function printDmHelp(): void {
   console.log(
     [
-      'FVTT Assistant · DM / 副 DM 薄 CLI（v1.0.0）',
+      'FVTT Assistant · DM / 副 DM 薄 CLI（v1.0.1）',
       '用法: fvtt-dm <subcommand> [options]',
       '',
       '备团 / 场景 / 布场（非战斗态可用）:',
@@ -46,6 +47,7 @@ function printDmHelp(): void {
       '  ledger     战斗账本（show | init | spend | record | override | sync | journal | reconcile）',
       '  move       格路径移动、速度预算与借机攻击候选（--disengage / --force / --dry-run）',
       '  action     单动作执行（可轮外 reaction/legendary/mythic/lair，自动扣账与 syncDefeated）',
+      '  dialog     查看/点击 Foundry & Midi-QOL 反应/豁免原生弹窗（list | click，仅 DM 代操时用）',
       '  run        战斗回合批处理执行器（前置 Guard + 单 WS 复用 + 账本集成）',
       '  next-turn  推进当前战斗至下一回合（单 WS 复用 + 前置 Guard 防弹窗/误推，支持 --expect-* 与 --dry-run）',
       '',
@@ -68,7 +70,7 @@ export async function runDmCli(argv: string[]): Promise<number> {
     return 0;
   }
   if (sub === '-v' || sub === '--version') {
-    console.log('1.0.0');
+    console.log('1.0.1');
     return 0;
   }
 
@@ -109,6 +111,9 @@ export async function runDmCli(argv: string[]): Promise<number> {
         return await runMoveCommand(rest);
       case 'action':
         return await runActionCommand(rest);
+      case 'dialog':
+      case 'dialogs':
+        return await runDialogCommand(rest);
       case 'run':
       case 'runner':
         return await runRunnerCommand(rest);

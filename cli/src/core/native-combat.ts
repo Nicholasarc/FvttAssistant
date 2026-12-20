@@ -74,7 +74,26 @@ interface NativeActionExecRaw {
   code?: string | null;
   message?: string | null;
   workflowState?: string | null;
-  damageRolled?: Array<{ formula?: string; total?: number }>;
+  attack?: {
+    d20?: unknown;
+    total?: number | null;
+    formula?: string | null;
+    mode?: 'adv' | 'dis' | 'normal';
+    isHit?: boolean | null;
+    isCritical?: boolean | null;
+    isFumble?: boolean | null;
+  } | null;
+  hitTargets?: string[];
+  failedSaves?: string[];
+  savedTargets?: string[];
+  dialogs?: Array<{
+    id: string;
+    title: string;
+    isReaction?: boolean;
+    text?: string;
+    buttons?: Array<{ index: number; action: string | null; label: string }>;
+  }>;
+  damageRolled?: Array<{ formula?: string; total?: number; isCritical?: boolean }>;
   tokenDiffs?: Array<{
     tokenId?: string;
     name?: string;
@@ -110,7 +129,20 @@ async function executeActionList(
   status: string;
   code?: string;
   message?: string;
-  results: Array<{ actionId: string; status: string; code?: string | null; message?: string | null; damageRolled?: unknown[]; tokenDiffs?: unknown[]; slotDiffs?: unknown }>;
+  results: Array<{
+    actionId: string;
+    status: string;
+    code?: string | null;
+    message?: string | null;
+    attack?: NativeActionExecRaw['attack'];
+    hitTargets?: string[];
+    failedSaves?: string[];
+    savedTargets?: string[];
+    dialogs?: NativeActionExecRaw['dialogs'];
+    damageRolled?: unknown[];
+    tokenDiffs?: unknown[];
+    slotDiffs?: unknown;
+  }>;
 }> {
   // Bring Chrome tab to front to prevent background timer throttling of Midi-QOL workflows
   try {
@@ -122,6 +154,11 @@ async function executeActionList(
     status: string;
     code?: string | null;
     message?: string | null;
+    attack?: NativeActionExecRaw['attack'];
+    hitTargets?: string[];
+    failedSaves?: string[];
+    savedTargets?: string[];
+    dialogs?: NativeActionExecRaw['dialogs'];
     damageRolled?: unknown[];
     tokenDiffs?: unknown[];
     slotDiffs?: unknown;
@@ -152,6 +189,11 @@ async function executeActionList(
       status,
       code: res?.code ?? null,
       message: res?.message ?? null,
+      attack: res?.attack ?? null,
+      hitTargets: res?.hitTargets ?? [],
+      failedSaves: res?.failedSaves ?? [],
+      savedTargets: res?.savedTargets ?? [],
+      dialogs: res?.dialogs ?? [],
       damageRolled: res?.damageRolled ?? [],
       tokenDiffs: res?.tokenDiffs ?? [],
       slotDiffs: res?.slotDiffs ?? {}
@@ -335,6 +377,11 @@ export const nativeCombatEngine: CombatEngine = {
           status: res.status,
           code: res.code ?? undefined,
           message: res.message ?? undefined,
+          attack: res.attack ?? null,
+          hitTargets: res.hitTargets ?? [],
+          failedSaves: res.failedSaves ?? [],
+          savedTargets: res.savedTargets ?? [],
+          dialogs: res.dialogs ?? [],
           damageRolled: res.damageRolled ?? [],
           tokenDiffs: res.tokenDiffs ?? [],
           slotDiffs: res.slotDiffs ?? {},

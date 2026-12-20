@@ -50,6 +50,26 @@ function copyDirRecursive(src: string, dst: string): void {
   }
 }
 
+function resolveAgentSkillsDir(workspace: string, agentRaw: string): string {
+  const a = agentRaw.trim().toLowerCase();
+  if (a === 'claude' || a === 'claude-code') return path.join(workspace, '.claude', 'skills');
+  if (a === 'cursor') return path.join(workspace, '.cursor', 'skills');
+  if (a === 'agents' || a === 'codex' || a === 'antigravity' || a === 'opencode') {
+    return path.join(workspace, '.agents', 'skills');
+  }
+  if (a === '' || a === 'auto') {
+    if (fs.existsSync(path.join(workspace, '.agents'))) return path.join(workspace, '.agents', 'skills');
+    if (fs.existsSync(path.join(workspace, '.claude'))) return path.join(workspace, '.claude', 'skills');
+    if (fs.existsSync(path.join(workspace, '.cursor'))) return path.join(workspace, '.cursor', 'skills');
+    return path.join(workspace, '.agents', 'skills');
+  }
+  throw new CliError(
+    'ONBOARD_INVALID_AGENT',
+    `未知 --agent 值: ${agentRaw}（支持: auto | agents | claude | codex | cursor | antigravity）`,
+    2
+  );
+}
+
 function printHelp(): void {
   console.log(
     [
@@ -61,9 +81,10 @@ function printHelp(): void {
       '选项:',
       '  --mode <gm|dm|pl>        身份（默认交互询问；非交互默认沿用配置或 gm）',
       '  --target-url <url>       FVTT 游戏页网址（如 https://host:port/game）',
-      '  --port <n>               CDP 调试端口（默认 9333）',
+      '  --port <n>               CDP 调试端口（默认 DM=9333，PL=9334）',
       '  --workspace <dir>        工作区目录（默认当前目录）',
-      '  --skills-dir <dir>       技能安装目录（默认 <workspace>/.agents/skills）',
+      '  --agent <name>           Agent 技能目录预设（auto|agents|claude|codex|cursor|antigravity）',
+      '  --skills-dir <dir>       显式指定技能安装目录（优先级高于 --agent）',
       '  --chrome <path>          指定 Chrome 可执行路径',
       '  --no-launch              不启动调试 Chrome',
       '  --no-wait                不等待登录和体检，写完配置后直接退出',
@@ -82,6 +103,7 @@ export async function runOnboardCommand(argv: string[]): Promise<number> {
         'target-url': { type: 'string', default: '' },
         port: { type: 'string', default: '' },
         workspace: { type: 'string', default: '' },
+        agent: { type: 'string', default: 'auto' },
         'skills-dir': { type: 'string', default: '' },
         chrome: { type: 'string', default: '' },
         'no-launch': { type: 'boolean', default: false },
@@ -102,7 +124,9 @@ export async function runOnboardCommand(argv: string[]): Promise<number> {
     const isInteractive = Boolean(process.stdin.isTTY && process.stdout.isTTY);
     const workspace = path.resolve(values.workspace || process.cwd());
     fs.mkdirSync(workspace, { recursive: true });
-    const skillsDest = path.resolve(values['skills-dir'] || path.join(workspace, '.agents', 'skills'));
+    const skillsDest = values['skills-dir']
+      ? path.resolve(values['skills-dir'])
+      : resolveAgentSkillsDir(workspace, values.agent);
     const cfgPath = path.join(workspace, '.fvtt-assistant.json');
 
     console.log('');
@@ -208,9 +232,10 @@ export async function runOnboardCommand(argv: string[]): Promise<number> {
       }
       out.targetUrl = urlIn;
 
+      const defaultPort = mode === 'pl' ? 9334 : 9333;
       const portNum = values.port
         ? Number.parseInt(values.port, 10)
-        : Number.parseInt(String(out.cdpPort ?? 9333), 10);
+        : Number.parseInt(String(out.cdpPort ?? defaultPort), 10);
       if (!Number.isFinite(portNum) || portNum < 1 || portNum > 65535) {
         throw new CliError('ONBOARD_INVALID_PORT', `cdpPort 不合法: ${String(values.port || out.cdpPort)}`, 2);
       }

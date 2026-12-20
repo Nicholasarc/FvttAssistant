@@ -9,6 +9,8 @@ import { getTokenLabel, loadBattleTags } from './tags.ts';
 interface StateToken {
   id: string;
   name: string;
+  actorType?: string | null;
+  disposition?: number;
   x: number;
   y: number;
   cx: number;
@@ -20,8 +22,30 @@ interface StateToken {
   temp: number;
   ac: number | null;
   conditions: string[];
+  effects?: string[];
   defeated: boolean | null;
   initiative: number | null;
+}
+
+interface StateActiveDetail {
+  tokenId: string;
+  name: string;
+  concentration: string | null;
+  slots: Record<string, { value: number; max: number }>;
+  resources: Record<string, { value: number; max: number; label?: string }>;
+  itemUses: Record<string, { value: number; max: number }>;
+  economy: { action: string; bonus: string; reaction: string; move: string } | null;
+}
+
+interface StateRecentRoll {
+  id: string;
+  speaker: string;
+  type: string;
+  d20: unknown;
+  total: number | null;
+  isHit: boolean | null;
+  isCritical: boolean | null;
+  dmg: string[];
 }
 
 interface StateResult {
@@ -32,6 +56,8 @@ interface StateResult {
   active?: { tokenId: string; name: string } | null;
   tokens?: StateToken[];
   dist?: Array<[string, string, number]>;
+  activeDetail?: StateActiveDetail | null;
+  recentRolls?: StateRecentRoll[] | null;
 }
 
 function printHelp(): void {
@@ -40,6 +66,7 @@ function printHelp(): void {
       '用法: fvtt-dm state [options]',
       '',
       '选项:',
+      '  --brief            单 WS 紧凑战中侦查（当前行动者资源/uses/经济、存活单位 HP/状态/效果/距、最近掷骰）',
       '  --quick            跳过 turn-context，仅用单条 CDP WS 读战况与测距',
       '  --all-distances    计算全量上三角两两距离（默认仅测当前行动者到存活目标）',
       '  --full             输出完整字段（含 name/px/id 与全量两两距离）',
@@ -55,6 +82,7 @@ export async function runStateCommand(argv: string[]): Promise<number> {
   const { values } = parseArgs({
     args: argv,
     options: {
+      brief: { type: 'boolean', default: false },
       quick: { type: 'boolean', default: false },
       'all-distances': { type: 'boolean', default: false },
       full: { type: 'boolean', default: false },
@@ -78,7 +106,8 @@ export async function runStateCommand(argv: string[]): Promise<number> {
   const session = new CdpSession(cfg);
   try {
     const d = await runDmSnippet<StateResult>(session, 'state', {
-      allDistances: values.full || values['all-distances']
+      allDistances: values.full || values['all-distances'],
+      brief: values.brief
     });
 
     if (!d || !d.battleId) {
@@ -92,6 +121,71 @@ export async function runStateCommand(argv: string[]): Promise<number> {
 
     const actName = d.active?.name ?? 'null';
     const actId = d.active?.tokenId ?? '';
+
+    if (values.brief) {
+      if (values.json) {
+        console.log(JSON.stringify(d));
+        return 0;
+      }
+      console.log(`BATTLE ${d.battleId} R${d.round ?? ''} i${d.index ?? ''} turn=${actName}(${actId})`);
+      const ad = d.activeDetail;
+      const actTok = (d.tokens ?? []).find((t) => t.id === actId);
+      if (ad) {
+        const tempPart = actTok && Number(actTok.temp) > 0 ? `+${actTok.temp}` : '';
+        const slotParts = Object.entries(ad.slots ?? {}).map(([k, v]) => `${k}=${v.value}/${v.max}`);
+        const resParts = Object.entries(ad.resources ?? {}).map(([, v]) => `${v.label || 'res'}=${v.value}/${v.max}`);
+        const useParts = Object.entries(ad.itemUses ?? {}).map(([k, v]) => `${k}=${v.value}/${v.max}`);
+        const ecoPart = ad.economy
+          ? `eco=[act=${ad.economy.action} bon=${ad.economy.bonus} rea=${ad.economy.reaction} move=${ad.economy.move}]`
+          : '';
+        const bits = [
+          `ACTIVE ${getTokenLabel(tags, actId)}`,
+          actTok ? `hp=${actTok.hp ?? '?'}/${actTok.max ?? '?'}${tempPart}` : '',
+          `conc=${ad.concentration ?? '-'}`,
+          slotParts.length ? `slots=[${slotParts.join(',')}]` : '',
+          resParts.length ? `res=[${resParts.join(',')}]` : '',
+          useParts.length ? `uses=[${useParts.join(',')}]` : '',
+          ecoPart
+        ].filter(Boolean);
+        console.log(bits.join(' '));
+      }
+      const distMap = new Map<string, number>();
+      for (const [a, b, distVal] of d.dist ?? []) {
+        if (a === actId) distMap.set(b, distVal);
+        else if (b === actId) distMap.set(a, distVal);
+      }
+      let defeatedCount = 0;
+      for (const t of d.tokens ?? []) {
+        if (t.defeated && t.actorType !== 'character') {
+          defeatedCount += 1;
+          continue;
+        }
+        const side = (t.disposition ?? 0) > 0 ? 'ALLY' : (t.disposition ?? 0) < 0 ? 'FOE ' : 'NEUT';
+        const tempPart = Number(t.temp) > 0 ? `+${t.temp}` : '';
+        const dVal = distMap.has(t.id) ? ` dist=${distMap.get(t.id)}ft` : '';
+        const cond = (t.conditions ?? []).length ? ` [${t.conditions.join(',')}]` : '';
+        const eff = (t.effects ?? []).length ? ` {${t.effects!.join(', ')}}` : '';
+        const def = t.defeated ? ' DEFEATED' : '';
+        const label = getTokenLabel(tags, t.id);
+        const namePart = label === t.id ? `${t.name}(${t.id})` : `${label}/${t.name}(${t.id})`;
+        const curMark = t.id === actId ? '*' : ' ';
+        const initPart = t.initiative != null ? ` init=${t.initiative}` : '';
+        console.log(
+          `${curMark} ${side} ${namePart} hp=${t.hp ?? '?'}/${t.max ?? '?'}${tempPart} ac=${t.ac ?? '?'} (${t.col},${t.row})${initPart}${dVal}${cond}${eff}${def}`
+        );
+      }
+      if (defeatedCount > 0) console.log(`  (${defeatedCount} defeated NPCs hidden)`);
+      for (const rr of d.recentRolls ?? []) {
+        const rBits: string[] = [];
+        if (rr.d20 != null) rBits.push(`d20=${String(rr.d20)}`);
+        if (rr.total != null) rBits.push(`total=${rr.total}`);
+        if (rr.isHit != null) rBits.push(`hit=${String(rr.isHit)}`);
+        if (rr.isCritical != null) rBits.push(`crit=${String(rr.isCritical)}`);
+        if (rr.dmg.length) rBits.push(`dmg=[${rr.dmg.join(',')}]`);
+        console.log(`RECENT ${rr.speaker || rr.type}: ${rBits.join(' ')}`);
+      }
+      return 0;
+    }
 
     let turnCtx: DmTurnContext | null = null;
     if (!values.quick || values['list-actions']) {
@@ -130,12 +224,14 @@ export async function runStateCommand(argv: string[]): Promise<number> {
         for (const [k, v] of Object.entries(resObj)) {
           if (Number(v) !== 0) resParts.push(`${k}=${String(v)}`);
         }
+        const useParts = Object.entries(turnCtx.actor.itemUses ?? {}).map(([k, v]) => `${k}=${v.value}/${v.max}`);
         const conc = turnCtx.actor.concentration ? 'yes' : '-';
         const cond2 = (turnCtx.actor.conditions ?? []).join(',');
         const avail = turnCtx.actor.availableActionIds ?? [];
         const tokLabel = getTokenLabel(tags, turnCtx.turn?.tokenId ?? actId);
+        const usesSeg = useParts.length ? ` uses=[${useParts.join(',')}]` : '';
         console.log(
-          `ACTOR ${tokLabel} hp=${turnCtx.actor.hp?.value ?? '?'} conc=${conc} res=[${resParts.join(',')}] cond=[${cond2}] nActions=${avail.length}`
+          `ACTOR ${tokLabel} hp=${turnCtx.actor.hp?.value ?? '?'} conc=${conc} res=[${resParts.join(',')}]${usesSeg} cond=[${cond2}] nActions=${avail.length}`
         );
         if (values['list-actions']) {
           console.log(`ACTIONS ${avail.join(',')}`);

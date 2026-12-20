@@ -11,7 +11,7 @@ import {
   parseIntArg,
   splitListArg
 } from './guards.ts';
-import { formatLedger, saveLedgerMirror, type DeputyLedger } from './ledger-mirror.ts';
+import { formatLedger, formatLedgerTokenLine, saveLedgerMirror, type DeputyLedger } from './ledger-mirror.ts';
 import { runDmSnippet } from './snippets.ts';
 
 const VALID_COSTS = new Set(['none', 'action', 'bonus', 'reaction', 'legendary', 'lair', 'legendaryResistance']);
@@ -56,6 +56,7 @@ function printHelp(): void {
       '  --label <text>            账本标签',
       '  --detail <text>           账本详情',
       '  --dry-run                 只解析并检视，不执行不扣账',
+      '  --full-ledger             落账后打印完整全员账本（默认仅打印当前行动者单行余量）',
       '  --timeout-ms <ms>         外部 use-action 超时（默认 120000）',
       '  --config <path>           指定配置文件路径'
     ].join('\n')
@@ -85,6 +86,7 @@ export async function runActionCommand(argv: string[]): Promise<number> {
       label: { type: 'string', default: '' },
       detail: { type: 'string', default: '' },
       'dry-run': { type: 'boolean', default: false },
+      'full-ledger': { type: 'boolean', default: false },
       'timeout-ms': { type: 'string', default: '120000' },
       config: { type: 'string' },
       help: { type: 'boolean', short: 'h', default: false }
@@ -139,7 +141,7 @@ export async function runActionCommand(argv: string[]): Promise<number> {
       );
       saveLedgerMirror(cfg, d.ledger);
       console.log(`RECORDED [${ledgerKind}] ${label}`);
-      console.log(formatLedger(d.ledger));
+      console.log(values['full-ledger'] ? formatLedger(d.ledger) : formatLedgerTokenLine(d.ledger, tokenId));
       return 0;
     }
 
@@ -316,7 +318,9 @@ export async function runActionCommand(argv: string[]): Promise<number> {
 
     const d = r.data ?? {};
     const status = String(d.status ?? '');
+    const atk = d.attack ?? null;
     const dmg = (d.damageRolled ?? []).map((x) => `${x.formula ?? ''}=${x.total ?? ''}`);
+    const slotParts = Object.entries(d.slotDiffs ?? {}).map(([k, v]) => `${k} ${v.before}->${v.after}`);
     const parts = (d.tokenDiffs ?? []).map((x) => {
       let s = `${x.name ?? ''} hp ${x.hpBefore ?? '?'}->${x.hpAfter ?? '?'}`;
       if ((x.tempHpBefore ?? 0) !== 0 || (x.tempHpAfter ?? 0) !== 0) {
@@ -328,9 +332,31 @@ export async function runActionCommand(argv: string[]): Promise<number> {
     });
 
     let line = `USE ${cand.itemName} -> ${status}`;
-    if (dmg.length) line += ` | dmg: ${dmg.join(', ')}`;
+    if (atk) {
+      const atkBits: string[] = [];
+      if (atk.d20 != null) atkBits.push(`d20=${String(atk.d20)}`);
+      if (atk.total != null) atkBits.push(`total=${atk.total}`);
+      if (atk.mode === 'adv') atkBits.push('[ADV]');
+      else if (atk.mode === 'dis') atkBits.push('[DIS]');
+      if (atk.isHit != null) atkBits.push(`hit=${String(atk.isHit)}`);
+      if (atk.isCritical != null) atkBits.push(`crit=${String(atk.isCritical)}`);
+      if (atk.isFumble === true) atkBits.push('fumble=true');
+      if (atkBits.length) line += ` | ${atkBits.join(' ')}`;
+    }
+    if ((d.failedSaves ?? []).length > 0 || (d.savedTargets ?? []).length > 0) {
+      const saveBits: string[] = [];
+      if ((d.failedSaves ?? []).length > 0) saveBits.push(`fail=[${d.failedSaves!.join(',')}]`);
+      if ((d.savedTargets ?? []).length > 0) saveBits.push(`pass=[${d.savedTargets!.join(',')}]`);
+      line += ` | save: ${saveBits.join(' ')}`;
+    }
+    if (dmg.length && atk?.isHit !== false) line += ` | dmg: ${dmg.join(', ')}`;
     if (parts.length) line += ` | ${parts.join('; ')}`;
+    if (slotParts.length) line += ` | slots: ${slotParts.join(', ')}`;
     console.log(line);
+
+    if (atk?.isCritical === true && (d.damageRolled ?? []).some((x) => x.isCritical === false)) {
+      console.log('WARN CRIT_DAMAGE_FLAG_FALSE: 攻击为重击(isCritical=true)，但伤害掷骰未带重击标记，请核对 Midi-QOL 重击设置与伤害公式');
+    }
 
     // 7) 落账本 + 同步 NPC defeated
     if (status === 'completed') {
@@ -360,7 +386,7 @@ export async function runActionCommand(argv: string[]): Promise<number> {
           `DEFEAT-SYNC ${d2.defeatSync!.map((x) => `${x.name} hp=${x.hp} defeated=${String(x.defeated)}`).join('; ')}`
         );
       }
-      console.log(formatLedger(d2.ledger));
+      console.log(values['full-ledger'] ? formatLedger(d2.ledger) : formatLedgerTokenLine(d2.ledger, tokenId));
       return 0;
     }
 
@@ -378,7 +404,12 @@ export async function runActionCommand(argv: string[]): Promise<number> {
         { withLib: true }
       );
       saveLedgerMirror(cfg, d2.ledger);
-      console.log(`INDETERMINATE — 状态不确定，禁止重放；先回读对账（收据 ${receiptPath}）`);
+      for (const dlg of d.dialogs ?? []) {
+        const btnStr = (dlg.buttons ?? []).map((b) => `[${b.index}] "${b.label}"`).join(' | ');
+        console.log(`DIALOG id=${dlg.id} title="${dlg.title}" buttons=[${btnStr}]`);
+        if (dlg.text) console.log(`  text: ${dlg.text}`);
+      }
+      console.log(`INDETERMINATE — 状态不确定，禁止重放；若为反应/豁免弹窗请先处理（授权代操可用 fvtt-dm dialog click）后再回读 state --brief（收据 ${receiptPath}）`);
       return 5;
     }
 

@@ -699,11 +699,12 @@ try {
     assert.ok(jHttp.content.includes('Divine Smite'));
   });
 
-  await test('E3b fvtt-dm effect templates 列出 4 个内置模板', async () => {
+  await test('E3b fvtt-dm effect templates 列出 5 个内置模板（含 1Attack 劣势）', async () => {
     const r = await runCli(FVTT_DM_BIN, ['effect', 'templates', '--output-json']);
     assert.equal(r.code, 0, r.out);
     const j = JSON.parse(r.stdout);
-    assert.equal(j.templates.length, 4);
+    assert.equal(j.templates.length, 5);
+    assert.ok(j.templates.some((t: { name: string }) => t.name === 'disadvantage-attack-1attack'));
   });
 
   // ---- E4: fvtt-dm plutonium ----
