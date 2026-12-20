@@ -130,18 +130,8 @@ export async function runCheck(opts: CheckOptions = {}): Promise<CheckReport> {
     add('Node', 'WARN', `Node.js ${nodeVer}（推荐 Node.js 24.x 原生 TypeScript 运行环境）`);
   }
 
-  // 2) External combat engine CLI (arcanedesk-cli) — currently needed for combat execution; native CDP handles everything else
-  const cliExe = (process.env.FVTT_CLI_EXE || 'arcanedesk-cli').trim();
-  const cliProbe = probeCommandVersion(cliExe, ['--version']);
-  if (cliProbe.ok && /\d+\.\d+/.test(cliProbe.output)) {
-    add('战斗引擎', 'PASS', `外部依赖 ${cliExe} ${shortText(cliProbe.output, 80)}（战斗执行委托可用）`);
-  } else {
-    add(
-      '战斗引擎',
-      'WARN',
-      `未检测到外部 ${cliExe}：连接体检/场景/Token/角色/Effect/汉化均已原生 CDP 直连可用；仅战斗代操与 PL 一键执行当前仍依赖它（安装: npm install -g @arcanedesk-cli/cli@latest）。`
-    );
-  }
+  // 2) Native combat engine (v1.0.0: zero external arcanedesk-cli dependency)
+  add('战斗引擎', 'PASS', '原生 CDP 战斗引擎（engine=native，零外部 arcanedesk-cli 依赖）');
 
   // 3) Optional: 5E rules service / local data.js
   const rulesUrl = (process.env.FVTT_RULES_URL || 'http://127.0.0.1:13000').replace(/\/+$/, '');
@@ -313,6 +303,7 @@ export async function runCheck(opts: CheckOptions = {}): Promise<CheckReport> {
           configPath: cfgPath,
           workspace: process.cwd(),
           mode,
+          engine: 'native',
           targetUrl,
           origin,
           cdpHost,
@@ -321,8 +312,7 @@ export async function runCheck(opts: CheckOptions = {}): Promise<CheckReport> {
           profile,
           stateDir: '',
           plStateDir: '',
-          ledgerDir: '',
-          cliExe
+          ledgerDir: ''
         };
         const session = new CdpSession(fakeCfg);
         try {

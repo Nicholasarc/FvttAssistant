@@ -1,41 +1,21 @@
-# 依赖与可选组件安装（ArcaneDesk CLI / 5E 不全书）
+# 依赖与可选组件安装（v1.0.0 · 零外部 CLI 依赖）
 
-> 一句话：**必需** = Node.js 24.x + Chrome（连接体检、场景、Token、账本、移动、模板、Effect、监听、角色 CRUD/建卡/传图、Plutonium 导入、规则与汉化均已原生直连 CDP）；**战斗执行当前外部依赖** = `arcanedesk-cli`（仅用于战斗动作委托，计划在下一阶段原生替换）；**可选** = 5E 不全书（规则原文/译名/离线汉化）、Python + Pillow（裁切圆环 token 与底图格网预览）。
-> **外部资源独立原则**：本包（零运行时依赖的 `cli/` 薄 CLI）**绝不打包或再分发** `arcanedesk-cli` 与 5E 不全书引擎——它们始终作为独立外部依赖由用户按本文档自行安装与更新。
-> 本套件已完成全量 CLI 化，**不再要求安装任何上游 `arcane-*` Skill 文档**。
+> 一句话：**必需** = **Node.js 24.x + Chrome**（v1.0.0 起已彻底脱离 `arcanedesk-cli`！连接体检、场景、Token、账本、移动、模板、AoE、Effect、监听、角色 CRUD/建卡/传图、Plutonium 导入、规则、汉化以及全部 DM/PL 战斗引擎均 100% 原生直连 CDP，零第三方 npm 依赖）；**可选** = 5E 不全书（规则原文/译名/离线汉化）、Python + Pillow（裁切圆环 token 与底图格网预览）。
+> **外部资源独立原则**：本包（零运行时依赖的 `cli/` 薄 CLI）**不再依赖、也不打包** `arcanedesk-cli`；第三方 5E 不全书仍作为独立可选服务由用户自行安装与更新。
+> 本套件**不再要求安装任何上游 `arcane-*` Skill 文档**。
 
-## A. ArcaneDesk CLI（必需，连接 Foundry 的底座）
+## A. 必需运行环境（零外部 CLI 依赖）
 
 ### A1. 前置
 
 - Windows 10/11 + PowerShell 7（`pwsh --version`；没有就从 https://github.com/PowerShell/PowerShell/releases 装）。
-- **Node.js 24.x**（`node --version` 应显示 `v24.x`；上游 `arcanedesk-cli/setup.md` 要求 24.x；从 https://nodejs.org/ 安装）。npm 随 Node 一起装。
-- Chrome（默认找常见安装路径；否则 `-ChromePath` 或环境变量 `FVTT_CHROME`）。
+- **Node.js 24.x**（`node --version` 应显示 `v24.x`；利用 Node 24 原生 TypeScript 擦除 + 内置 `fetch` / `WebSocket`，无需 `npm install`）。
+- Chrome（默认找常见安装路径；否则 `--chrome` 或环境变量 `FVTT_CHROME`）。
 
-### A2. 安装 / 升级 CLI
+### A2. 关于原 `arcanedesk-cli`（v1.0.0 已彻底移除）
 
-```powershell
-npm install -g @arcanedesk-cli/cli@latest
-arcanedesk-cli --version        # 期望 >= 0.3.0；本包基线 0.3.1
-```
-
-- 已装旧版要升级：`arcanedesk-cli update cli --json`（上游文档口径），然后再 `--version` 核对。
-- 装完提示找不到命令：重开一个终端再试。
-
-### A3. 上游技能（不再需要）
-
-完成 v0.7.0 全量 CLI 化后，所有操作均通过本仓库的 `fvtt` / `fvtt-dm` / `fvtt-pl` / `fvtt actor` / `fvtt translate` 执行，**不再需要安装上游 `arcanedesk-cli` / `arcane-cli-shared` / `arcane-cli-troubleshooting` 等 Skill 副本**（本包也不包含、不复制任何上游 Skill）。
-
-若你仍希望自行手工调试底层 `arcanedesk-cli`，可按上游官方文档另行安装；日常使用本套件直接运行 `fvtt check` 验证接入即可。
-
-### A4. 常见问题
-
-| 现象 | 处置 |
-|---|---|
-| `npm` / `arcanedesk-cli` 找不到 | 确认 Node 24.x 已装并重开终端；`npm i -g @arcanedesk-cli/cli@latest` |
-| `arcanedesk-cli --version` 低于 0.3.0 | 升级 CLI 后再试；本包的 `actor-create` 等直连命令是 0.3.1 基线 |
-| `arcanedesk-cli setup --json` 的 skills 状态不可信 | 按上游 `arcanedesk-cli/setup.md` 重装/更新；不要手改锁文件 |
-| 连接类报错（CDP/登录/目标页） | 不是安装问题：看 `fvtt-onboarding/SKILL.md` §6 或 `check.ps1` 输出 |
+v1.0.0 完成了原生战斗引擎（`cli/src/core/native-combat.ts` + `cli/src/core/browser/*.js`）替换并移除了 `cli/src/core/arcanedesk.ts`。
+日常使用本套件直接运行 `fvtt onboard` / `fvtt check` 验证接入即可，**无需安装 `@arcanedesk-cli/cli`**。
 
 ## B. 5E 不全书搜索服务（可选）
 

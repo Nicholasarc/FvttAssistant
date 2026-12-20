@@ -1,5 +1,4 @@
-﻿#requires -Version 7
-<#
+﻿<#
   发布新版本（在仓库根运行，如 D:\FvttAssistant）：
     1) 读 manifest.json 的 version，要求当前分支 main、README 里已有 v<version> 的版本记录、该 tag 尚未发布
     2) 跑离线回归 tests\pl-mode-selftest\run-tests.ps1（-SkipTests 可跳）
@@ -27,8 +26,9 @@ try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}
 $OutputEncoding = [Text.Encoding]::UTF8
 
 $repo = $PSScriptRoot
+$psExe = (Get-Process -Id $PID).Path
 if (-not (Test-Path -LiteralPath (Join-Path $repo 'manifest.json'))) { throw 'release.ps1 必须在仓库根（manifest.json 所在目录）运行。' }
-$manifest = Get-Content -Raw -LiteralPath (Join-Path $repo 'manifest.json') | ConvertFrom-Json -AsHashtable
+$manifest = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $repo 'manifest.json') | ConvertFrom-Json
 $version = [string]$manifest.version
 if (-not $version) { throw 'manifest.json 缺少 version。' }
 $tag = "v$version"
@@ -37,9 +37,9 @@ if ($branch -ne 'main') { throw ("release.ps1 期望在 main 分支（当前 {0}
 $dirty = (& git -C $repo status --porcelain | Out-String).Trim()
 $tagExists = (& git -C $repo tag -l $tag | Out-String).Trim()
 if ($tagExists) { throw ("tag {0} 已存在（版本 {1} 已发布过）；请先升级 manifest.json 的 version 并在 README 写新版本记录。" -f $tag, $version) }
-$readme = Get-Content -Raw -LiteralPath (Join-Path $repo 'README.md')
+$readme = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $repo 'README.md')
 if ($readme -notmatch [regex]::Escape($tag)) { throw ("README.md 的「版本」里还没有 {0}；请先写版本历史再发布。" -f $tag) }
-foreach ($req in @('skills\fvtt-onboarding\SKILL.md', 'skills\fvtt-dm\SKILL.md', 'skills\fvtt-pl\SKILL.md', 'skills\fvtt-actor\SKILL.md', 'cli\bin\fvtt-pl.ts', 'cli\bin\fvtt-dm.ts', 'cli\bin\fvtt.ts', 'tests\pl-mode-selftest\pl-cli.test.ts', 'tests\dm-cli-selftest\dm-cli.test.ts', 'tests\cli-extended-selftest\extended-cli.test.ts', 'tests\dm-session-selftest\run-tests.ps1', 'tests\dm-session-selftest\session.test.cjs', 'build.ps1', 'install.ps1')) {
+foreach ($req in @('skills\fvtt-onboarding\SKILL.md', 'skills\fvtt-dm\SKILL.md', 'skills\fvtt-pl\SKILL.md', 'skills\fvtt-actor\SKILL.md', 'cli\bin\fvtt-pl.ts', 'cli\bin\fvtt-dm.ts', 'cli\bin\fvtt.ts', 'tests\pl-mode-selftest\pl-cli.test.ts', 'tests\dm-cli-selftest\dm-cli.test.ts', 'tests\cli-extended-selftest\extended-cli.test.ts', 'tests\native-combat-selftest\native-combat.test.ts', 'tests\dm-session-selftest\run-tests.ps1', 'tests\dm-session-selftest\session.test.cjs', 'build.ps1', 'install.ps1')) {
   if (-not (Test-Path -LiteralPath (Join-Path $repo $req))) { throw ("仓库缺少 {0}" -f $req) }
 }
 
@@ -58,15 +58,17 @@ else {
   if ($LASTEXITCODE -ne 0) { throw ("DM 薄 CLI 离线回归失败（exit {0}）；发布中止。" -f $LASTEXITCODE) }
   & node (Join-Path $repo 'tests\cli-extended-selftest\extended-cli.test.ts')
   if ($LASTEXITCODE -ne 0) { throw ("扩展 CLI 离线回归失败（exit {0}）；发布中止。" -f $LASTEXITCODE) }
+  & node (Join-Path $repo 'tests\native-combat-selftest\native-combat.test.ts')
+  if ($LASTEXITCODE -ne 0) { throw ("原生战斗引擎离线回归失败（exit {0}）；发布中止。" -f $LASTEXITCODE) }
   & node (Join-Path $repo 'tests\dm-session-selftest\session.test.cjs')
   if ($LASTEXITCODE -ne 0) { throw ("DM session Node 回归失败（exit {0}）；发布中止。" -f $LASTEXITCODE) }
-  & pwsh -NoProfile -File (Join-Path $repo 'tests\dm-session-selftest\run-tests.ps1')
+  & $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'tests\dm-session-selftest\run-tests.ps1')
   if ($LASTEXITCODE -ne 0) { throw ("全仓库 PS1/JS/CLI 语法回归失败（exit {0}）；发布中止。" -f $LASTEXITCODE) }
   Write-Output 'TESTS OK'
 }
 
 # 2) 构建 release zip
-& pwsh -NoProfile -File (Join-Path $repo 'build.ps1')
+& $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'build.ps1')
 if ($LASTEXITCODE -ne 0) { throw ("build.ps1 失败（exit {0}）；发布中止。" -f $LASTEXITCODE) }
 $zip = Join-Path $repo ("release\fvtt-assistant-v{0}.zip" -f $version)
 if (-not (Test-Path -LiteralPath $zip)) { throw ("缺少构建产物: {0}" -f $zip) }
@@ -99,7 +101,7 @@ else {
 if (-not (Test-Path -LiteralPath $InstallSkillsDir)) { New-Item -ItemType Directory -Force -Path $InstallSkillsDir | Out-Null }
 $installArgs = @('-SkillsDir', $InstallSkillsDir, '-SkipConfig', '-CleanObsolete')
 if ($LinkCli) { $installArgs += '-LinkCli' }
-& pwsh -NoProfile -File (Join-Path $repo 'install.ps1') @installArgs
+& $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'install.ps1') @installArgs
 if ($LASTEXITCODE -ne 0) { throw ("install.ps1 失败（exit {0}）；发布版本已推送，但运行环境未更新——修好后重跑 install.ps1。" -f $LASTEXITCODE) }
 
 # 6) 校验安装副本与仓库 skills 哈希一致

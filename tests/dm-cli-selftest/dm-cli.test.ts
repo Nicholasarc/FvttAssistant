@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// DM 侧薄 CLI + 顶层模式选择 端到端离线回归（真实 HTTP+WS Fake CDP + mock arcanedesk-cli + mock 规则 HTTP 服务）
+// DM 侧薄 CLI + 顶层模式选择 端到端离线回归（真实 HTTP+WS Fake CDP 原生战斗引擎 + mock 规则 HTTP 服务）
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -13,11 +13,9 @@ const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(THIS_DIR, '..', '..');
 const FVTT_ROOT_BIN = path.join(REPO_ROOT, 'cli', 'bin', 'fvtt.ts');
 const FVTT_DM_BIN = path.join(REPO_ROOT, 'cli', 'bin', 'fvtt-dm.ts');
-const MOCK_CLI = path.join(THIS_DIR, 'mock-arcanedesk.mjs');
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fvtt-dm-cli-test-'));
 const statePath = path.join(tmpDir, 'state.json');
-const cliLogPath = path.join(tmpDir, 'cli-log.jsonl');
 const wsDir = path.join(tmpDir, 'ws');
 fs.mkdirSync(wsDir, { recursive: true });
 const cfgPath = path.join(wsDir, '.fvtt-assistant.json');
@@ -234,16 +232,6 @@ function resetState(mutator?: (s: ReturnType<typeof buildInitialState>) => void)
   const s = buildInitialState();
   if (mutator) mutator(s);
   fs.writeFileSync(statePath, JSON.stringify(s, null, 2), 'utf8');
-  if (fs.existsSync(cliLogPath)) fs.unlinkSync(cliLogPath);
-}
-
-function readCliLogs(): Array<Record<string, unknown>> {
-  if (!fs.existsSync(cliLogPath)) return [];
-  return fs
-    .readFileSync(cliLogPath, 'utf8')
-    .split(/\r?\n/)
-    .filter((l) => l.trim())
-    .map((l) => JSON.parse(l) as Record<string, unknown>);
 }
 
 function runNode(
@@ -255,9 +243,7 @@ function runNode(
     const childEnv: NodeJS.ProcessEnv = {
       ...process.env,
       FVTT_ASSISTANT_CONFIG: cfgPath,
-      FVTT_CLI_EXE: MOCK_CLI,
       DM_TEST_STATE_PATH: statePath,
-      DM_TEST_CLI_LOG_PATH: cliLogPath,
       FVTT_RULES_URL: `http://127.0.0.1:${rulesPort}`
     };
     delete childEnv.FVTT_MODE;
@@ -433,14 +419,15 @@ try {
     const r1 = await runNode(FVTT_DM_BIN, ['state', '--quick']);
     assert.equal(r1.code, 0);
     assert.equal(cdpServer.stats.measurePathCalls, 3);
-    assert.equal(readCliLogs().length, 0); // --quick 零外部 CLI 调用
+    assert.equal(cdpServer.stats.wsConnections, 1);
 
     cdpServer.resetStats();
     const r2 = await runNode(FVTT_DM_BIN, ['state', '--all-distances', '--list-actions']);
     assert.equal(r2.code, 0);
     assert.equal(cdpServer.stats.measurePathCalls, 6);
+    assert.equal(cdpServer.stats.wsConnections, 1);
     assert.match(r2.stdout, /ACTOR tok-gob1/);
-    assert.match(r2.stdout, /ACTIONS a2_scimitar,a2_fireball/);
+    assert.match(r2.stdout, /ACTIONS act:it-scim:act-scim-atk/);
   });
 
   // ==================== D2 actions / uses ====================
@@ -448,7 +435,7 @@ try {
     resetState();
     const r1 = await runNode(FVTT_DM_BIN, ['actions', '--token', 'Goblin 1', '--match', 'Scimitar']);
     assert.equal(r1.code, 0);
-    assert.match(r1.stdout, /a2_tok-gob1_atk/);
+    assert.match(r1.stdout, /act:it-scim:act-scim-atk/);
     assert.match(r1.stdout, /\(1 actions shown\)/);
 
     const r2 = await runNode(FVTT_DM_BIN, ['uses', '--token', 'Mage', '--match', 'Fireball']);
@@ -530,12 +517,19 @@ try {
     assert.equal(sj.round, 1);
   });
 
+  async function waitForHooks(minCount = 1, maxWaitMs = 5000): Promise<void> {
+    const start = Date.now();
+    while (cdpServer.getActiveHookCount() < minCount && Date.now() - start < maxWaitMs) {
+      await new Promise((r) => setTimeout(r, 30));
+    }
+  }
+
   // ==================== D4 watch (Hooks.on) ====================
   await test('D4a watch Hooks.on 实时唤醒 WATCH_MY_TURN 且零残留监听', async () => {
     resetState((s) => { s.combats[0].turn = 1; }); // 当前是 tok-hero
     cdpServer.resetRuntime();
     const p = runNode(FVTT_DM_BIN, ['watch', '--battle-id', 'cmb-1', '--my-tokens', 'tok-gob1', '--timeout', '10', '--chunk-ms', '5000']);
-    await new Promise((r) => setTimeout(r, 250));
+    await waitForHooks(1);
     const st = cdpServer.readState();
     st.combats[0].turn = 0; // 轮到 tok-gob1
     cdpServer.writeState(st);
@@ -550,7 +544,7 @@ try {
     resetState((s) => { s.combats[0].turn = 1; });
     cdpServer.resetRuntime();
     const p = runNode(FVTT_DM_BIN, ['watch', '--battle-id', 'cmb-1', '--my-tokens', 'tok-gob1', '--timeout', '10', '--chunk-ms', '5000']);
-    await new Promise((r) => setTimeout(r, 250));
+    await waitForHooks(1);
     cdpServer.emitHook('updateChatMessage', {
       id: 'm-trig-1',
       timestamp: Date.now() + 50,
@@ -679,9 +673,8 @@ try {
     assert.match(r.stdout, /USE Scimitar -> completed/);
     assert.match(r.stdout, /rea=1\/1/);
 
-    const logs = readCliLogs();
-    const payloadLog = logs.find((x) => x.cmd === 'use-action-payload') as { payload?: { attackRollMode?: string } };
-    assert.equal(payloadLog?.payload?.attackRollMode, 'disadvantage');
+    const stAfter = cdpServer.readState() as { useCalls?: Array<{ attackRollMode?: string }> };
+    assert.equal(stAfter.useCalls?.[0]?.attackRollMode, 'disadvantage');
 
     // indeterminate -> exit 5 且不扣预算
     resetState((s) => { (s as Record<string, unknown>).mockNextUseActionStatus = 'indeterminate'; });
@@ -745,7 +738,7 @@ try {
             ops: [
               { move: [200, 300] },
               { bonus: 'disengage' },
-              { actionId: 'a2_tok-gob1_atk', targetTokenIds: ['tok-hero'], cost: 'action', costLabel: 'Scimitar' }
+              { actionId: 'act:it-scim:act-scim-atk', targetTokenIds: ['tok-hero'], cost: 'action', costLabel: 'Scimitar' }
             ]
           }
         ]

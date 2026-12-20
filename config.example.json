@@ -1,5 +1,6 @@
 {
   "mode": "gm",
+  "engine": "native",
   "targetUrl": "http://localhost:30000/game",
   "cdpPort": 9333,
   "profile": "foundry",

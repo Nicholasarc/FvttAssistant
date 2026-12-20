@@ -7,24 +7,45 @@
 ## [Unreleased]
 
 ### 当前进度
-- v0.7.0（方案 1：全量 CLI 化 + 4 Skill 收束 + 本机副本清理）已完成并提交。
-- 所有非战斗能力（连接体检 `check`、专用 Chrome 启动 `launch`、一键引导 `onboard`、场景/Token/账本/移动/模板/AoE/手动兜底/Effect/监听、公用角色卡 `fvtt actor` 含原生 `Actor.create`/`FilePicker.upload`/内嵌 Item CRUD、Plutonium 导入、规则检索、离线汉化 `fvtt translate`）均已原生实现，不新增任何 `arcanedesk-cli` 依赖。
-- 战斗引擎抽象接口 [cli/src/core/combat-engine.ts](cli/src/core/combat-engine.ts) 已建好，外部 `arcanedesk-cli` 调用已完全收口到 [cli/src/core/arcanedesk.ts](cli/src/core/arcanedesk.ts) 的战斗委托方法，准备进入 **第二阶段：原生战斗引擎重构，彻底脱离 `arcanedesk-cli`**。
+- v1.0.0 已正式发布（全量原生 CDP 战斗引擎 + 彻底脱离 `arcanedesk-cli` + `fvtt-dm next-turn`，全量 120 项离线回归与真实 Foundry DM/备团/建卡/Plutonium/完整 1 轮 7 单位实战闭环实机验收通过）。
 
 ### 已知问题 / 待改进
-1. **v0.7.0 新增原生 CDP 命令尚待真实 Foundry 实测**：`fvtt check`、`fvtt actor create --apply`、`fvtt actor set-token`、`fvtt actor item *`、`fvtt-dm plutonium *` 目前已通过离线 Fake CDP 回归（`extended-cli.test.ts` 16 passed），但尚未在真实 Foundry 13.351 / dnd5e 5.3.3 世界跑实机验收（重点核对 `FilePicker.upload` 与 `Plutonium` CDN 拉取）。
+1. **PL 原生战斗引擎待非 GM 玩家端真机补测**：PL 侧 `combat-lib.js` / `turn-context.js` / `battle-context.js` / `execute-action.js` 与 DM 侧共享同一套已在真机验收的核心执行器，且已通过 70 项离线原生 CDP 回归（`pl-cli.test.ts` 53 + `native-combat.test.ts` 17）；尚未在独立非 GM 玩家窗口（9334）跑一次真机 PL 攻击/升环/反应复核。
 2. **宿主 Job Object 会回收 detached 弹窗子进程**：部分 Agent 宿主在 `watch` 退出时会杀死进程树，导致 `notify.ts` 的 `detached` `powershell.exe` 来不及启动。
 3. **`cast-prompt` 弹窗可能开在后台 Chrome 窗口**：已加 `bringToFront()` + `window.focus()` + 同名去重，但如果 Chrome 本身在系统后台，Windows 仍可能只闪烁任务栏而不强制抢焦点。
 4. **Windows PowerShell 调 `fvtt*.cmd --json` 会被 `cmd.exe` 剥离双引号**：推荐 Windows 下始终使用 `--file <path>`。
 5. **待补自动化测试**：`cast-prompt` 与 `notify-win.ps1` 交互按钮目前靠真机实测，尚未加入离线回归 harness。
 
-### 下一步待办（新会话直接从这里接手：第二阶段 · 原生战斗引擎去 `arcanedesk-cli`）
-- [ ] **Step 2.1（接通引擎切换层）**：将 `cli/src/dm/{action,actions,runner,state,template}.ts` 与 `cli/src/pl/{execute,recommend,state}.ts` 改为经 `getCombatEngine(cfg)` 调用，支持 `.fvtt-assistant.json` 的 `"engine": "native" | "arcanedesk"` 双轨切换。
-- [ ] **Step 2.2（原生战斗上下文与回合推进）**：在 `cli/src/core/native-combat.ts` + 浏览器脚本中实现 `nextDmTurn`（`game.combat.nextTurn()`）与原生 `getTurnContext` / `getBattleContext` / `getTokenActions`（从 `game.combat` + `actor.items` + `item.system.activities` 生成标准化动作表与 `inputContract`；PL 路径从页面源头直接物理隔离敌方数据，无需二次清洗）。
-- [ ] **Step 2.3（原生战斗执行引擎）**：实现原生 `useDmAction` / `executeDmTurn` / `executePlTurn`——复用 `cli/src/dm/browser/template.js` 已跑通的 `CdpSession.bringToFront()` + `updateTokenTargets` + `activity.use({ midiOptions: { workflowOptions }, spell })` + `MidiQOL` workflow 完成/弹窗挂起（`RESOLVE_DIALOG`）检测 + 前后 HP/tempHP/状态/法术位 `tokenDiffs` 采集；PL 路径继续硬锁 `advance=false` 与非 GM 校验。
-- [ ] **Step 2.4（离线回归 + 真实 Foundry 双轨实测）**：补齐 `NativeFoundryEngine` 离线单测；在真实 Foundry `13.351` / `dnd5e 5.3.3` / `Midi-QOL 13.0.63` 实测 DM 怪群战斗与 PL 攻击/施法/升环/反应/弹窗，同时顺带实机验收 v0.7.0 新增的 `fvtt check` / `fvtt actor create & set-token` / `fvtt-dm plutonium`。
-- [ ] **Step 2.5（拔掉 `arcanedesk-cli` 依赖）**：实机验收稳定后移除 `cli/src/core/arcanedesk.ts` 外部依赖，更新 `DEPENDENCIES.md` / `manifest.json`，升级发布 **v1.0.0**。
-- [ ] 可选：在 `PL ACTIONS` 里标注当前法术位已空的法术（避免 3 环已空时误推荐 `Fireball`/`Fly`/`Counterspell`）。
+### 下一步待办
+- [ ] 可选：在独立 PL 非 GM Chrome（9334）跑一次 `fvtt-pl status --actions` / `recommend` / `execute --confirm` 真机复核。
+
+---
+
+## [v1.0.0] - 2026-12-20
+
+### 核心变更（第二阶段 Step 2.1 ~ 2.5 全完成：原生战斗引擎替换、彻底脱离 `arcanedesk-cli`；全量 119 项离线原生回归 + 真实 Foundry 13.351 / dnd5e 5.3.3 / Midi-QOL 13.0.63 / Plutonium 2.18.3.v13 / Babele 2.9.1 实机验收通过）
+- **原生战斗引擎（[cli/src/core/native-combat.ts](cli/src/core/native-combat.ts) + `cli/src/core/browser/*.js`）**：
+  - 统一经 [cli/src/core/combat-engine.ts](cli/src/core/combat-engine.ts) 的 `getCombatEngine(cfg)` 调用，支持复用调用方已打开的单条 `CdpSession` WebSocket，全部 8 个 DM/PL 战斗调用方（`dm/{action,actions,runner,state,template}.ts`、`pl/{execute,recommend,state}.ts`）已切至原生引擎。
+  - 原生实现 `nextDmTurn`（`game.combat.nextTurn()`）、`getTurnContext`、`getBattleContext`、`getTokenActions`、`useDmAction`、`executeDmTurn`、`executePlTurn`，并新增独立推回合子命令 `fvtt-dm next-turn`（别名 `next`；单 WS 复用 + 前置 Guard 防弹窗/0HP 误推 + `--expect-token`/`--expect-round`/`--expect-turn`/`--dry-run`/`--json`）；从 `game.combat` + `actor.items` + `item.system.activities` 生成确定性 `act:<itemId>:<activityId>`、标准化 `inputContract` 与 DC/伤害摘要，自动跳过未准备法术与 `automationOnly` 活动。
+  - **PL 源头物理隔离与空法术位标注**：PL 路径在浏览器端直接过滤 `hidden=true` 与非 `isOwner` 棋子，绝不序列化敌方明细、硬锁 `advance=false` 与非 GM 校验；在 `PL ACTIONS` 中对法术位已空的法术标注 `[无可用环位]` / `slots=EMPTY` 并从 `availableActionIds` 排除。
+- **真实 Foundry 13.351 实机验收中发现并修复的 3 项关键兼容性**：
+  1. **Foundry v13 选目标 API 变更**：Foundry 13.351 已移除 `game.user.updateTokenTargets`，改为原生 `Token#setTarget(true, { user, releaseOthers, groupSelection })` + `game.user.targets.clear()` + `broadcastActivity`（保留旧 API 兜底）；修复后 `Magic Missile`、`Fire Bolt`、`Javelin`、`Handaxe`、`Ray of Frost` 全部准确命中扣血并回传 `tokenDiffs`（含 `+[bloodied]`）与 `slotDiffs`。
+  2. **dnd5e 5.3.3 武器伤害去重**：live `activity.damage.parts` 已内嵌 `{ base: true, locked: true }`，`combat-lib.js` 去重后避免武器摘要重复拼接基础伤害。
+  3. **Foundry v13 / Babele 中文弹窗检测与 `attackMode` 支持**：`findBlockingDialogs` 覆盖 `<dialog>` 元素、`*Dialog` 构造器（如 `AttackRollConfigurationDialog`）与中文 Babele 标题（`攻击检定`/`伤害检定` 等），实测投掷武器未指定模式时 **1.9s** 快速返回 `RESOLVE_DIALOG`（`exit 5`，`indeterminate`）而非 120s 超时；新增可选 `input.attackMode`（`oneHanded` / `twoHanded` / `thrown`）经作用域隔离的 `dnd5e.preRollAttack` 钩子自动执行投掷攻击；同时修复 [cli/src/dm/action.ts](cli/src/dm/action.ts) `unsupported` 合约优先于 `wait-for-human` 的拒绝提示顺序。
+- **彻底拔掉 `arcanedesk-cli` 依赖（Step 2.5）**：
+  - 删除 `cli/src/core/arcanedesk.ts`、`tests/dm-cli-selftest/mock-arcanedesk.mjs`、`tests/pl-mode-selftest/fake-cli.js`；[cli/src/core/config.ts](cli/src/core/config.ts) 与 [cli/src/core/check.ts](cli/src/core/check.ts) 移除 `cliExe` 外部依赖检查，配置仅接受原生引擎；同步更新 `manifest.json`（`1.0.0`）、`cli/package.json`（`1.0.0`）、`DEPENDENCIES.md`、`README.md`、`MAINTAINING.md`、`skills/fvtt-onboarding/SKILL.md`、`release.ps1`。
+- **真实 Foundry 实机验收范围（`Foundry 13.351` / `dnd5e 5.3.3` / `MidiQOL 13.0.63` / `DAE 13.0.28` / `Plutonium 2.18.3.v13` / `Babele 2.9.1`，`FVTT_CLI_EXE=__MUST_NOT_BE_CALLED__` 全程零外部 CLI）**：
+  - `fvtt check`（0 WARN，全绿）、`fvtt-dm session audit/start/finish`、`fvtt-dm state --list-actions`、`fvtt-dm actions --all`（含空 3 环 `[无可用环位]` 标注与 `NO_SPELL_SLOT` 拦截）；
+  - `fvtt-dm action`：`Fireball` 模板拦截（exit 3）、`Mage Hand` 召唤拦截（exit 3）、`Bite` 优势攻击、`Magic Missile` 2 环升环（`恐狼 hp 22->20` + `spell2 3->2`）、`Fire Bolt` 优势命中（`恐狼 hp 20->11 +[bloodied]`）、`Javelin` 弹窗 1.9s 快速 `RESOLVE_DIALOG`（exit 5）；
+  - `fvtt-dm run`：2 回合批处理（`雷恩` 移动+投掷 `Javelin` 暴击 + `nextTurn` → `熊人` 移动+投掷 `Handaxe` 击倒 0HP + `nextTurn`，全程 **2.24s**）与 `伊芙` `Ray of Frost` + 0HP NPC 自动 `SKIP` 推进至 R2；
+  - `fvtt-dm template --dry-run`、`fvtt-dm plutonium candidates / statblock / import --dry-run`（命中 `flags.plutonium` source+hash 去重）；
+  - `fvtt actor create --apply`（含 `requestId` 幂等防重）+ `fvtt actor set-token`（原生 `FilePicker.upload` 上传 PNG 并回读一致）；测后已完整清理临时战斗与测试 Actor 并恢复场景角色状态。
+- **全量离线原生回归（100% 跑在原生 CDP 引擎，零外部 CLI）**：
+  - `tests/native-combat-selftest/native-combat.test.ts`：**17 passed, 0 failed**
+  - `tests/pl-mode-selftest/pl-cli.test.ts`：**53 passed, 0 failed**
+  - `tests/dm-cli-selftest/dm-cli.test.ts`：**34 passed, 0 failed**
+  - `tests/cli-extended-selftest/extended-cli.test.ts`：**16 passed, 0 failed**
+  - `tests/dm-session-selftest/session.test.cjs`：**PASS**；浏览器 JS async / PS1 AST / `manifest.json` / `skills/` 零旧脚本守卫全部通过。
 
 ---
 

@@ -1,9 +1,9 @@
-# 维护与交接（GitHub 仓库版 · v0.7.0 起）
+# 维护与交接（GitHub 仓库版 · v1.0.0 起）
 
-仓库：<https://github.com/Nicholasarc/FvttAssistant>（private）。本仓库自包含：
-- `cli/` 是统一的零 npm 运行时依赖 Node 24/TS CLI（覆盖入口连接、公用角色卡域、离线汉化、DM/副 DM 全流程、PL 防超游全流程）；
+仓库：<https://github.com/Nicholasarc/FvttAssistant>（private）。本仓库自包含且**零外部 CLI / 零第三方 npm 依赖**：
+- `cli/` 是统一的零 npm 运行时依赖 Node 24/TS CLI（覆盖入口连接、公用角色卡域、离线汉化、DM/副 DM 全流程、PL 防超游全流程与 100% 原生 CDP 战斗引擎）；
 - `skills/` 仅保留 **4 个精简核心 Skill**（`fvtt-onboarding`、`fvtt-dm`、`fvtt-pl`、`fvtt-actor`）与按需 `references/`，**0 个遗留脚本**；
-- `tests/` 包含完整的离线回归套件（103 项 CLI 协议级用例 + `session.test.cjs` + 语法与零遗留脚本守卫）。
+- `tests/` 包含完整的离线回归套件（119 项全原生 CDP 协议级用例 + `session.test.cjs` + 语法与零遗留脚本守卫）。
 
 用户怎么用看 `README.md` / `ONBOARDING.md` / `PL-MODE.md` / `DEPENDENCIES.md`。
 
@@ -13,12 +13,12 @@
 
 | 位置 | 角色 | 说明 |
 |---|---|---|
-| `cli\` | **统一 Node/TS CLI 源（唯一执行实现）** | 零第三方 npm 依赖（Node 24 原生 TS / `fetch` / `WebSocket`）。<br>- 入口：`bin\fvtt.ts`、`bin\fvtt-dm.ts`、`bin\fvtt-pl.ts`<br>- 核心：`src\core\*`（`cdp.ts` 原生 CDP、`config.ts`、`mode.ts`、`launch.ts`、`check.ts`、`onboard.ts`、`corpus.ts`、`combat-engine.ts`、`arcanedesk.ts`、`notify.ts`）<br>- 公用角色卡：`src\actor\*`（DM/PL 共享 + `mode` 策略门禁，原生 `Actor.create`/`FilePicker.upload`/Item CRUD/`make-token`）<br>- 离线汉化：`src\translate\*`（纯 Node，硬锁 `class/subclass/race/background`）<br>- 模式命令：`src\dm\*`（20 个子命令含 `plutonium`）、`src\pl\*`（不暴露 `debug-eval`）<br>- 静态资产与可选 Pillow 辅助：`assets\*`、`src\helpers\*.py` |
+| `cli\` | **统一 Node/TS CLI 源（唯一执行实现）** | 零第三方 npm 依赖、零外部 `arcanedesk-cli` 依赖（Node 24 原生 TS / `fetch` / `WebSocket`）。<br>- 入口：`bin\fvtt.ts`、`bin\fvtt-dm.ts`、`bin\fvtt-pl.ts`<br>- 核心：`src\core\*`（`cdp.ts` 原生 CDP、`config.ts`、`mode.ts`、`launch.ts`、`check.ts`、`onboard.ts`、`corpus.ts`、`combat-engine.ts`、`native-combat.ts`、`browser\*.js`、`notify.ts`）<br>- 公用角色卡：`src\actor\*`（DM/PL 共享 + `mode` 策略门禁，原生 `Actor.create`/`FilePicker.upload`/Item CRUD/`make-token`）<br>- 离线汉化：`src\translate\*`（纯 Node，硬锁 `class/subclass/race/background`）<br>- 模式命令：`src\dm\*`（20 个子命令含 `plutonium`）、`src\pl\*`（不暴露 `debug-eval`）<br>- 静态资产与可选 Pillow 辅助：`assets\*`、`src\helpers\*.py` |
 | `skills\fvtt-*`（4 个） | **精简技能源（source of truth）** | `fvtt-onboarding`、`fvtt-dm`、`fvtt-pl`、`fvtt-actor`。只放触发边界、红线、工作流与 `--help` 索引，深度知识下沉至 `references/`；**禁止在 `skills/` 中新增脚本文件**（`run-tests.ps1` 会硬拦截）。 |
 | `build.ps1` | 构建脚本 | `pwsh -File build.ps1`：校验 `manifest.json` 的 `skills` 与 `skills\fvtt-*` 一致、无 `cli\node_modules`，把包根文件 + `skills\` + `cli\` 打进 `release\fvtt-assistant-v<version>.zip`。`-CheckOnly` 只校验。 |
 | `install.ps1` | 安装脚本 | 复制 `skills/fvtt-*` 到目标目录并配置全局垫片。<br>- 作者本机开发模式：`pwsh -File install.ps1 -SkillsDir D:\DND\5E\.agents\skills -LinkCli -CleanObsolete -SkipConfig`（全局垫片直指本仓库 `cli\bin\fvtt*.ts`，不产生重复 `fvtt-cli` 副本）<br>- 分发模式（不加 `-LinkCli`）：复制 `cli/` 到 `<SkillsDir>\..\fvtt-cli`。 |
 | `release.ps1` | 发布脚本 | 一条命令完成：校验版本/README/tag → 全套离线回归 → `build.ps1` → `git commit`/tag/push → `install.ps1` 同步 `D:\DND\5E\.agents\skills` → 校验哈希一致（作者本机建议加 `-LinkCli`）。 |
-| `tests\` | **离线回归套件（canonical）** | `tests\pl-mode-selftest\pl-cli.test.ts`（53 项）、`tests\dm-cli-selftest\dm-cli.test.ts`（34 项）、`tests\cli-extended-selftest\extended-cli.test.ts`（16 项）、`tests\dm-session-selftest\session.test.cjs` + `run-tests.ps1`（PS1 AST / 浏览器 JS async / CLI 启动 / `skills/` 零旧脚本守卫）。不联网、不开浏览器、不写真实世界。 |
+| `tests\` | **离线回归套件（canonical）** | `tests\pl-mode-selftest\pl-cli.test.ts`（53 项）、`tests\dm-cli-selftest\dm-cli.test.ts`（34 项）、`tests\cli-extended-selftest\extended-cli.test.ts`（16 项）、`tests\native-combat-selftest\native-combat.test.ts`（16 项）、`tests\dm-session-selftest\session.test.cjs` + `run-tests.ps1`（PS1 AST / 浏览器 JS async / CLI 启动 / `skills/` 零旧脚本守卫）。全部 100% 原生 CDP，不联网、不开浏览器、不写真实世界。 |
 | `release\*.zip`、`.fvtt-assistant.json`、`.fvtt-assistant\` | 产物与运行状态 | **不入库**（`.gitignore`）；绝不提交真实服务器地址、凭据或对局记录。 |
 
 ---
@@ -39,6 +39,7 @@
 node tests\pl-mode-selftest\pl-cli.test.ts
 node tests\dm-cli-selftest\dm-cli.test.ts
 node tests\cli-extended-selftest\extended-cli.test.ts
+node tests\native-combat-selftest\native-combat.test.ts
 node tests\dm-session-selftest\session.test.cjs
 pwsh -NoProfile -File tests\dm-session-selftest\run-tests.ps1
 pwsh -NoProfile -File build.ps1 -CheckOnly
@@ -59,8 +60,8 @@ pwsh -NoProfile -File release.ps1 -LinkCli
 2. **公用 `fvtt actor` 策略门禁**：DM 与 PL 共用 `fvtt actor`，所有在线子命令先按 `cfg.mode` 过门禁，PL 路径全部复用经审计的 `cli/src/pl/actor.ts`；绝不绕过白名单直接放通。
 3. **人物卡翻译红线**：`fvtt translate apply/compare` 永久锁定 `class / subclass / race / background`，绝不覆盖原卡。
 4. **外部依赖与 IP 边界**：
-   - `cli/package.json` 保持 `"dependencies": {}`，`build.ps1` 禁止打包 `node_modules` 或外部 `arcanedesk-cli`；
-   - 当前仅剩的外部 `arcanedesk-cli` 战斗委托集中在 `cli/src/core/arcanedesk.ts` 并经 `cli/src/core/combat-engine.ts` 抽象，供第二阶段替换为原生战斗引擎。
+   - `cli/package.json` 保持 `"dependencies": {}`，`build.ps1` 禁止打包 `node_modules` 或任何第三方外部依赖；
+   - v1.0.0 起已彻底移除 `arcanedesk-cli`，全部战斗与世界交互均通过 `cli/src/core/cdp.ts` + `cli/src/core/native-combat.ts` 原生直连 Chrome CDP。
 
 ---
 

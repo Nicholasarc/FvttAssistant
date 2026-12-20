@@ -1,10 +1,9 @@
 import { parseArgs } from 'node:util';
 import {
-  invokePlExecuteTurn,
-  invokePlTurnContext,
-  type ArcaneAction,
-  type ArcaneExecuteTurnAction
-} from '../core/arcanedesk.ts';
+  getCombatEngine,
+  type CombatAction,
+  type CombatExecuteTurnAction
+} from '../core/combat-engine.ts';
 import { CdpSession } from '../core/cdp.ts';
 import { loadConfig } from '../core/config.ts';
 import { CliError, extractErrorMessage } from '../core/errors.ts';
@@ -48,6 +47,7 @@ export async function runExecuteCommand(argv: string[]): Promise<number> {
   const timeoutMs = parseIntArg(values['timeout-ms'], 120000);
 
   const cfg = loadConfig({ configPath: values.config, requireMode: 'pl', ensurePlDirs: true });
+  const engine = getCombatEngine(cfg);
   const { rec } = loadRecommendation(cfg, recId);
   const saveRec = () => saveRecommendation(cfg, rec, false);
 
@@ -133,7 +133,7 @@ export async function runExecuteCommand(argv: string[]): Promise<number> {
       return 4;
     }
 
-    const turn = await invokePlTurnContext(cfg);
+    const turn = await engine.getPlTurnContext(cfg, undefined, session);
     if (
       turn.ended ||
       String(turn.turn?.tokenId ?? '') !== String(rec.tokenId) ||
@@ -155,9 +155,9 @@ export async function runExecuteCommand(argv: string[]): Promise<number> {
     }
 
     const loadActionInfo = async (refresh: boolean) => {
-      const bc = await getBattleActionsCached(cfg, rec.battleId, [rec.tokenId], refresh);
+      const bc = await getBattleActionsCached(cfg, rec.battleId, [rec.tokenId], refresh, undefined, session);
       const myCb = bc.combatants.find((c) => String(c.tokenId) === String(rec.tokenId));
-      const info = new Map<string, ArcaneAction>();
+      const info = new Map<string, CombatAction>();
       if (myCb) {
         for (const a of myCb.actions ?? []) info.set(String(a.id), a);
       }
@@ -261,7 +261,7 @@ export async function runExecuteCommand(argv: string[]): Promise<number> {
     for (let i = 0; i < ops.length; i += 1) {
       const opNum = i + 1;
       const op = ops[i]!;
-      const spec: ArcaneExecuteTurnAction = {
+      const spec: CombatExecuteTurnAction = {
         actionId: String(op.actionId),
         targetTokenIds: (op.targetTokenIds ?? []).map(String),
         ...(op.input ? { input: op.input } : {})
@@ -270,7 +270,7 @@ export async function runExecuteCommand(argv: string[]): Promise<number> {
       let resp: Record<string, unknown> | null = null;
       let errMsg: string | null = null;
       try {
-        resp = await invokePlExecuteTurn(cfg, [spec], timeoutMs);
+        resp = await engine.executePlTurn(cfg, [spec], timeoutMs, session);
       } catch (err) {
         errMsg = extractErrorMessage(err);
       }

@@ -37,6 +37,7 @@ description: FVTT Assistant DM/副 DM 模式：通过 fvtt-dm CLI 完成备团�
 - `move`：格路径移动、困难地形速度预算、借机攻击（OA）候选（`--disengage` / `--force` / `--dry-run`）
 - `action`：单动作执行（支持轮外 `reaction`/`legendary`/`mythic`/`lair`、`--record-only`、自动扣账与同步 defeated）
 - `run`：回合批处理执行器（单 WS 复用前置 Guard / `move` / `disengage` / 攻击 / 账本入账 / 推进回合）
+- `next-turn`：推进至下一回合（默认前置 Guard 防弹窗与 0HP 玩家误推；支持 `--expect-token` / `--expect-round` / `--dry-run` / `--json`）
 - `template` / `aoe`：模板法术自动结算 / 手动多目标豁免结算兜底
 - `manual`：手动结算模板（`damage` / `heal` / `temp` / `set-hp` / `consume` / `condition` / `deathsave` / `chat`）
 - `effect`：`templates` / `list` / `show` / `create [--template <name> | --file <json>] [--dry-run]` / `delete`（含 DAE 键校验）

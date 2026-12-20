@@ -1,4 +1,4 @@
-// fvtt-pl 薄 CLI 离线协议级端到端回归（真实 HTTP+WebSocket Fake CDP + Hooks.on 异步推送 + mock 外部 arcanedesk-cli）。
+// fvtt-pl 薄 CLI 离线协议级端到端回归（真实 HTTP+WebSocket Fake CDP + Hooks.on 异步推送 + 原生战斗引擎）。
 // 不联网、不开浏览器、不写真实世界。
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -11,7 +11,6 @@ const REPO = path.resolve(ROOT, '..', '..');
 const WS = path.join(ROOT, 'ws');
 const FIXTURE = path.join(ROOT, 'fixture.json');
 const STATE = path.join(ROOT, 'state-cli.json');
-const FAKE_CLI_JS = path.join(ROOT, 'fake-cli.js');
 const CLI_ENTRY = path.join(REPO, 'cli', 'bin', 'fvtt-pl.ts');
 const ROOT_CLI_ENTRY = path.join(REPO, 'cli', 'bin', 'fvtt.ts');
 const PL_STATE_ROOT = path.join(WS, '.pl-state');
@@ -62,7 +61,7 @@ function goodRec() {
         rationale: '命中即可能击杀',
         risk: '需近身',
         executable: true,
-        ops: [{ actionId: 'a2_slash', targetTokenIds: ['tok-gob'], input: { attackRollMode: 'normal' } }]
+        ops: [{ actionId: 'act:itm-sword:act-slash', targetTokenIds: ['tok-gob'], input: { attackRollMode: 'normal' } }]
       },
       {
         id: 'B',
@@ -86,7 +85,6 @@ function runCli(
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     FVTT_CDP_PORT: String(cdpPort),
-    FVTT_CLI_EXE: FAKE_CLI_JS,
     PL_TEST_STATE: STATE,
     FVTT_PL_NO_POPUP: '1'
   };
@@ -122,7 +120,6 @@ function spawnCli(
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     FVTT_CDP_PORT: String(cdpPort),
-    FVTT_CLI_EXE: FAKE_CLI_JS,
     PL_TEST_STATE: STATE,
     FVTT_PL_NO_POPUP: '1'
   };
@@ -193,7 +190,7 @@ try {
   r = await runCli(['status', '--actions']);
   check(
     'C2 status --actions 列出 3 个动作并标明 wait-for-human',
-    r.code === 0 && /PL ACTIONS n=3/.test(r.out) && /a2_fireball.*exec=wait-for-human/.test(r.out),
+    r.code === 0 && /PL ACTIONS n=3/.test(r.out) && /act:itm-spell:act-fireball.*exec=wait-for-human/.test(r.out),
     r.out
   );
 
@@ -202,7 +199,7 @@ try {
   r = await runCli(['actor', 'list']);
   check(
     'C3 actor list 仅返回自己拥有的卡',
-    r.code === 0 && /艾拉/.test(r.out) && !/别人的卡/.test(r.out) && /items=2/.test(r.out),
+    r.code === 0 && /艾拉/.test(r.out) && !/别人的卡/.test(r.out) && /items=3/.test(r.out),
     r.out
   );
 
@@ -406,7 +403,7 @@ try {
   resetState();
   const badFireball = JSON.stringify({
     summary: 'x',
-    options: [{ id: 'A', label: '火球', executable: true, ops: [{ actionId: 'a2_fireball', targetTokenIds: ['tok-gob'] }] }]
+    options: [{ id: 'A', label: '火球', executable: true, ops: [{ actionId: 'act:itm-spell:act-fireball', targetTokenIds: ['tok-gob'] }] }]
   });
   r = await runCli(['recommend', '--json', badFireball]);
   check(
@@ -416,7 +413,7 @@ try {
   );
 
   const badTarget = JSON.stringify({
-    options: [{ id: 'A', label: '打幽灵', executable: true, ops: [{ actionId: 'a2_slash', targetTokenIds: ['tok-ghost'] }] }]
+    options: [{ id: 'A', label: '打幽灵', executable: true, ops: [{ actionId: 'act:itm-sword:act-slash', targetTokenIds: ['tok-ghost'] }] }]
   });
   r = await runCli(['recommend', '--json', badTarget]);
   check(
@@ -558,8 +555,8 @@ try {
         label: '长剑二连',
         executable: true,
         ops: [
-          { actionId: 'a2_slash', targetTokenIds: ['tok-gob'] },
-          { actionId: 'a2_slash', targetTokenIds: ['tok-gob'] }
+          { actionId: 'act:itm-sword:act-slash', targetTokenIds: ['tok-gob'] },
+          { actionId: 'act:itm-sword:act-slash', targetTokenIds: ['tok-gob'] }
         ]
       }
     ]

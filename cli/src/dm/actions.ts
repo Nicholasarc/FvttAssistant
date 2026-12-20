@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { invokeDmBattleContext, type ArcaneBattleContext } from '../core/arcanedesk.ts';
+import { getCombatEngine, type CombatBattleContext } from '../core/combat-engine.ts';
 import { CdpSession } from '../core/cdp.ts';
 import { loadDmConfig } from './guards.ts';
 import { runDmSnippet } from './snippets.ts';
@@ -41,19 +41,19 @@ export async function runActionsCommand(argv: string[]): Promise<number> {
   const tags = loadBattleTags(cfg, values['tags-file']);
 
   const cachePath = path.join(cfg.stateDir, 'battle-context-last.json');
-  let bc: ArcaneBattleContext | null = null;
+  let bc: (CombatBattleContext & { engine?: string }) | null = null;
   if (!values.refresh && values['battle-id'] && fs.existsSync(cachePath)) {
     try {
-      const cached = JSON.parse(fs.readFileSync(cachePath, 'utf8')) as ArcaneBattleContext;
-      if (cached && cached.battleId === values['battle-id']) {
+      const cached = JSON.parse(fs.readFileSync(cachePath, 'utf8')) as CombatBattleContext & { engine?: string };
+      if (cached && cached.battleId === values['battle-id'] && cached.engine === cfg.engine) {
         bc = cached;
       }
     } catch { /* ignore stale cache */ }
   }
   if (!bc) {
-    bc = await invokeDmBattleContext(cfg);
+    bc = await getCombatEngine(cfg).getDmBattleContext(cfg);
     try {
-      fs.writeFileSync(cachePath, JSON.stringify(bc), 'utf8');
+      fs.writeFileSync(cachePath, JSON.stringify({ ...bc, engine: cfg.engine }), 'utf8');
     } catch { /* ignore */ }
   }
 

@@ -1,5 +1,4 @@
-﻿#requires -Version 7
-<#
+﻿<#
   安装入口：把本包的 skills/fvtt-* 同步到目标 skills 目录，并配置 CLI 与全局 PATH 垫片。
   用法:
     pwsh -File install.ps1 -SkillsDir D:\your-workspace\.agents\skills

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { invokeDmTokenActions, invokeDmUseAction } from '../core/arcanedesk.ts';
+import { getCombatEngine } from '../core/combat-engine.ts';
 import { CdpSession } from '../core/cdp.ts';
 import { CliError, extractErrorMessage } from '../core/errors.ts';
 import {
@@ -115,6 +115,7 @@ export async function runActionCommand(argv: string[]): Promise<number> {
   );
 
   const cfg = loadDmConfig(values.config);
+  const engine = getCombatEngine(cfg);
   const session = new CdpSession(cfg);
   try {
     // 1) 纯记账路径（RecordOnly 或 legendaryResistance）
@@ -182,7 +183,7 @@ export async function runActionCommand(argv: string[]): Promise<number> {
     let contractExec = '';
     let effAct = cand.activation ?? '';
     try {
-      const actions = await invokeDmTokenActions(cfg, tokenId);
+      const actions = await engine.getDmTokenActions(cfg, tokenId, undefined, session);
       const taAct = actions.find((a) => a.activityId === cand.activityId && a.itemId === cand.itemId);
       if (!taAct) {
         console.log('WARN: token-actions 未找到该 activity，跳过 contract 检查');
@@ -195,15 +196,15 @@ export async function runActionCommand(argv: string[]): Promise<number> {
       console.log('WARN: token-actions 查询失败，跳过 contract 检查');
     }
 
-    if (contractMode === 'placed-template' || contractExec === 'wait-for-human') {
-      console.log(
-        `REFUSED placed-template/wait-for-human: ${cand.itemName}/${cand.activityName} → 优先用 fvtt-dm template（midi 自动结算），或 fvtt-dm aoe 手动兜底`
-      );
-      return 3;
-    }
     if (contractMode === 'unsupported') {
       console.log(
         `REFUSED unsupported contract: ${cand.itemName}/${cand.activityName} → 手动结算后用 --record-only --cost <kind> 记账`
+      );
+      return 3;
+    }
+    if (contractMode === 'placed-template' || contractExec === 'wait-for-human') {
+      console.log(
+        `REFUSED placed-template/wait-for-human: ${cand.itemName}/${cand.activityName} → 优先用 fvtt-dm template（midi 自动结算），或 fvtt-dm aoe 手动兜底`
       );
       return 3;
     }
@@ -302,7 +303,7 @@ export async function runActionCommand(argv: string[]): Promise<number> {
       for (const [k, v] of Object.entries(extraInput)) argsObj[k] = v;
     }
 
-    const r = await invokeDmUseAction(cfg, argsObj, timeoutMs);
+    const r = await engine.useDmAction(cfg, argsObj, timeoutMs, session);
     const receiptPath = path.join(cfg.stateDir, 'last-deputy-action.json');
     try {
       fs.writeFileSync(receiptPath, r.raw, 'utf8');

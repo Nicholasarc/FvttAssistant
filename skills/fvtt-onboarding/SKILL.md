@@ -35,7 +35,7 @@ description: FVTT Assistant 统一入口：每次会话首问 DM/PL 身份并切
 1. **绝不触碰用户日常浏览器**：`fvtt launch` 强制使用独立 profile（DM: `~/.fvtt-assistant/chrome-profile`；PL: `~/.fvtt-assistant/chrome-profile-pl`）并只监听 `127.0.0.1`。
 2. **绝不索要/记录账号密码**：登录一律由用户在弹出的专用调试 Chrome 窗口内自行完成。
 3. **模式硬隔离**：PL 模式下强制非 GM 账号、严禁自由 `debug-eval`、GM 命令全部硬拒 `PL_MODE_BLOCKED`。
-4. **外部前置依赖说明**：连接体检、场景、Token、账本、移动、模板、Effect、监听、角色 CRUD/建卡/传图、Plutonium 导入、规则与汉化均已原生直连 CDP；当前仅战斗动作执行（`execute-turn`/`use-action`）仍依赖外部 `arcanedesk-cli`（详见仓库 `DEPENDENCIES.md`）。
+4. **零外部 CLI 依赖**：自 v1.0.0 起，连接体检、场景、Token、账本、移动、模板、Effect、监听、角色 CRUD/建卡/传图、Plutonium 导入、规则、汉化以及全部 DM/PL 战斗执行均已 100% 原生直连 CDP，不再依赖外部 `arcanedesk-cli`（详见仓库 `DEPENDENCIES.md`）。
 
 ## 4. 路由与深入参考
 

@@ -70,6 +70,8 @@ export class FakeCdpServer {
     this.hooks = new Map();
     this.nextHookId = 1;
     this.toasts = [];
+    this.workflows = new Map();
+    this.currentTargets = new Set();
     this.stats = {
       wsConnections: 0,
       evaluateCalls: 0
@@ -117,12 +119,84 @@ export class FakeCdpServer {
   buildFoundryContext() {
     const self = this;
 
-    const makeItem = (raw, saveFn) => {
+    const makeItem = (raw, saveFn, stateRef) => {
+      const actsRaw = Array.isArray(raw.system?.activities) ? raw.system.activities : [];
+      const acts = actsRaw.map((a) => ({
+        ...a,
+        id: a._id || a.id,
+        _id: a._id || a.id,
+        async use() {
+          const stNow = self.readState();
+          stNow.executeCalls = stNow.executeCalls || [];
+          const callIdx = stNow.executeCalls.length;
+          const actionId = `act:${raw.id}:${a._id || a.id}`;
+          const targetTokenIds = Array.from(self.currentTargets);
+          stNow.executeCalls.push({
+            args: { actions: [{ actionId, targetTokenIds }], advance: false },
+            ts: Date.now()
+          });
+          const status = Array.isArray(stNow.executeSequence)
+            ? (stNow.executeSequence[callIdx] || 'completed')
+            : (stNow.executeStatus || 'completed');
+
+          if (status === 'rejected') {
+            self.writeState(stNow);
+            throw new Error(stNow.executeResponse?.message || 'simulated reject');
+          }
+
+          if (status === 'indeterminate') {
+            stNow.openDialogs = stNow.openDialogs || [];
+            stNow.openDialogs.push('Reaction: Shield');
+            const wfId = 'ChatMessage.pl-ind-' + callIdx;
+            const wf = {
+              id: wfId,
+              WorkflowState_Completed: 2,
+              WorkflowState_Abort: 3,
+              currentAction: 1,
+              suspended: true,
+              nameForState: (c) => (c === 1 ? 'AwaitReaction' : c === 2 ? 'Completed' : 'Abort')
+            };
+            self.workflows.set(wfId, wf);
+            self.writeState(stNow);
+            return wf;
+          }
+
+          for (const eff of (stNow.executeEffects || [])) {
+            if (eff.actionId === actionId && (eff.targetTokenId === undefined || targetTokenIds.includes(eff.targetTokenId))) {
+              const tok = (stNow.tokens || []).find((t) => t.id === eff.targetTokenId);
+              if (tok) {
+                const actorRaw = (stNow.actors || []).concat(stNow.npcs || []).find((ac) => ac.id === tok.actorId);
+                if (actorRaw?.system?.attributes?.hp) {
+                  const hp = actorRaw.system.attributes.hp;
+                  hp.value = Math.max(0, Math.min(hp.max ?? 9999, Number(hp.value ?? 0) + (eff.hpDelta ?? 0)));
+                }
+              }
+            }
+          }
+          self.writeState(stNow);
+          const wfId = 'ChatMessage.pl-ok-' + callIdx;
+          const wf = {
+            id: wfId,
+            WorkflowState_Completed: 2,
+            WorkflowState_Abort: 3,
+            currentAction: 2,
+            suspended: false,
+            damageRolls: [{ formula: '1d8+3', total: 7 }],
+            nameForState: (c) => (c === 2 ? 'Completed' : 'Abort')
+          };
+          self.workflows.set(wfId, wf);
+          return wf;
+        }
+      }));
+      const actsCol = makeCollection(acts);
+      actsCol.toObject = () => Object.fromEntries(acts.map((x) => [x._id, x]));
+      const sys = { ...(raw.system || {}), activities: actsCol };
+
       const item = {
         id: raw.id,
         name: raw.name,
         type: raw.type,
-        system: raw.system || {},
+        system: sys,
         async update(patch) {
           for (const [k, v] of Object.entries(patch)) {
             setPath(raw, k, v);
@@ -239,18 +313,31 @@ export class FakeCdpServer {
         y: d.y,
         center: { x: d.x + 50, y: d.y + 50 },
         w: 100,
-        h: 100
+        h: 100,
+        setTarget(targeted, opts = {}) {
+          if (opts.releaseOthers) self.currentTargets.clear();
+          if (targeted) self.currentTargets.add(d.id);
+          else self.currentTargets.delete(d.id);
+        }
       }));
       const tokenCollection = makeCollection(placeables);
       tokenCollection.placeables = placeables;
       const dialogMap = new Map(
         (state.openDialogs || []).map((title, idx) => [`d${idx}`, { id: `d${idx}`, rendered: true, title }])
       );
+      const userTargetsProxy = {
+        get ids() { return new Set(self.currentTargets); },
+        clear() { self.currentTargets.clear(); },
+        [Symbol.iterator]() {
+          return Array.from(self.currentTargets)
+            .map((id) => placeables.find((p) => p.id === id) || { id })[Symbol.iterator]();
+        }
+      };
 
       return {
         game: {
           ready: state.ready !== false,
-          user: state.user,
+          user: state.user ? { ...state.user, targets: userTargetsProxy, broadcastActivity() {} } : null,
           world: state.world || { id: 'w1', title: '测试世界' },
           system: state.system || { id: 'dnd5e', version: '5.3.3' },
           actors: makeCollection(allActors),
@@ -323,10 +410,18 @@ export class FakeCdpServer {
       }
     };
 
+    const MidiQOL = {
+      Workflow: {
+        workflows: self.workflows,
+        getWorkflow(id) { return self.workflows.get(id) ?? null; }
+      }
+    };
+
     return {
       game: gameProxy,
       canvas: canvasProxy,
       foundry: foundryProxy,
+      MidiQOL,
       Hooks,
       ui,
       setTimeout,
@@ -337,6 +432,10 @@ export class FakeCdpServer {
 
   async handleRpc(socket, msg) {
     const id = msg.id;
+    if (msg.method === 'Page.bringToFront') {
+      sendWsText(socket, JSON.stringify({ id, result: {} }));
+      return;
+    }
     if (msg.method !== 'Runtime.evaluate') {
       sendWsText(socket, JSON.stringify({ id, error: { code: -32601, message: `Method not found: ${msg.method}` } }));
       return;

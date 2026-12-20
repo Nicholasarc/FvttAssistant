@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { invokePlTurnContext, type ArcaneAction } from '../core/arcanedesk.ts';
+import { getCombatEngine, type CombatAction } from '../core/combat-engine.ts';
 import { CdpSession } from '../core/cdp.ts';
 import { loadConfig } from '../core/config.ts';
 import { CliError } from '../core/errors.ts';
@@ -56,6 +56,7 @@ const OPT_KEYS = new Set(['id', 'label', 'rationale', 'risk', 'executable', 'ops
 const OP_KEYS = new Set(['actionId', 'targetTokenIds', 'input']);
 const INPUT_KEYS = new Set([
   'attackRollMode',
+  'attackMode',
   'spellLevel',
   'declaredRiders',
   'selections',
@@ -108,6 +109,7 @@ export async function runRecommendCommand(argv: string[]): Promise<number> {
   }
 
   const cfg = loadConfig({ configPath: values.config, requireMode: 'pl', ensurePlDirs: true });
+  const engine = getCombatEngine(cfg);
   const rawText = values.json
     ? values.json
     : fs.readFileSync(path.resolve(values.file), 'utf8').replace(/^\uFEFF/, '');
@@ -146,7 +148,7 @@ export async function runRecommendCommand(argv: string[]): Promise<number> {
       throw new CliError('PL_BAD_TURN_STATE', '缺少 round/turn/activeTokenId。');
     }
 
-    const turn = await invokePlTurnContext(cfg);
+    const turn = await engine.getPlTurnContext(cfg, undefined, session);
     if (turn.ended || !turn.battleId) {
       throw new CliError('PL_NO_ACTIVE_COMBAT', 'turn-context 显示战斗已结束。');
     }
@@ -162,9 +164,9 @@ export async function runRecommendCommand(argv: string[]): Promise<number> {
     const availSet = new Set((turn.actor?.availableActionIds ?? []).map(String));
 
     const loadImmediateMap = async (forceRefresh: boolean) => {
-      const bc = await getBattleActionsCached(cfg, live.battleId!, [live.activeTokenId!], forceRefresh);
+      const bc = await getBattleActionsCached(cfg, live.battleId!, [live.activeTokenId!], forceRefresh, undefined, session);
       const myCb = bc.combatants.find((c) => String(c.tokenId) === String(live.activeTokenId));
-      const map = new Map<string, ArcaneAction>();
+      const map = new Map<string, CombatAction>();
       if (myCb) {
         for (const a of myCb.actions ?? []) {
           if (a.input?.supported === true && a.input?.execution === 'immediate') {

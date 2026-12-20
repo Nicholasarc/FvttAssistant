@@ -1,5 +1,5 @@
 import { parseArgs } from 'node:util';
-import { invokeDmTurnContext } from '../core/arcanedesk.ts';
+import { getCombatEngine, type DmTurnContext } from '../core/combat-engine.ts';
 import { CdpSession } from '../core/cdp.ts';
 import { CliError } from '../core/errors.ts';
 import { loadDmConfig } from './guards.ts';
@@ -93,9 +93,9 @@ export async function runStateCommand(argv: string[]): Promise<number> {
     const actName = d.active?.name ?? 'null';
     const actId = d.active?.tokenId ?? '';
 
-    let turnCtx: Awaited<ReturnType<typeof invokeDmTurnContext>> | null = null;
+    let turnCtx: DmTurnContext | null = null;
     if (!values.quick || values['list-actions']) {
-      turnCtx = await invokeDmTurnContext(cfg);
+      turnCtx = await getCombatEngine(cfg).getDmTurnContext(cfg, undefined, session);
       if (turnCtx.battleId !== d.battleId || (actId && turnCtx.turn?.tokenId !== actId)) {
         throw new CliError('REFRESH_TURN', '战况读取期间回合已变化，请重读 state');
       }

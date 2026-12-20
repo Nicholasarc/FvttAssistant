@@ -10,6 +10,7 @@ import { runJournalCommand } from './journal.ts';
 import { runLedgerCommand } from './ledger.ts';
 import { runManualCommand } from './manual.ts';
 import { runMoveCommand } from './move.ts';
+import { runNextTurnCommand } from './next-turn.ts';
 import { runPlutoniumCommand } from './plutonium.ts';
 import { runRulesCommand } from './rules.ts';
 import { runRunnerCommand } from './runner.ts';
@@ -23,7 +24,7 @@ import { runWatchCommand } from './watch.ts';
 function printDmHelp(): void {
   console.log(
     [
-      'FVTT Assistant · DM / 副 DM 薄 CLI（v0.7.0）',
+      'FVTT Assistant · DM / 副 DM 薄 CLI（v1.0.0）',
       '用法: fvtt-dm <subcommand> [options]',
       '',
       '备团 / 场景 / 布场（非战斗态可用）:',
@@ -46,6 +47,7 @@ function printDmHelp(): void {
       '  move       格路径移动、速度预算与借机攻击候选（--disengage / --force / --dry-run）',
       '  action     单动作执行（可轮外 reaction/legendary/mythic/lair，自动扣账与 syncDefeated）',
       '  run        战斗回合批处理执行器（前置 Guard + 单 WS 复用 + 账本集成）',
+      '  next-turn  推进当前战斗至下一回合（单 WS 复用 + 前置 Guard 防弹窗/误推，支持 --expect-* 与 --dry-run）',
       '',
       'AoE / 手动兜底 / 效果 / 规则:',
       '  template   模板法术（CDP bringToFront + midi-qol 自动结算）',
@@ -66,7 +68,7 @@ export async function runDmCli(argv: string[]): Promise<number> {
     return 0;
   }
   if (sub === '-v' || sub === '--version') {
-    console.log('0.7.0');
+    console.log('1.0.0');
     return 0;
   }
 
@@ -110,6 +112,9 @@ export async function runDmCli(argv: string[]): Promise<number> {
       case 'run':
       case 'runner':
         return await runRunnerCommand(rest);
+      case 'next-turn':
+      case 'next':
+        return await runNextTurnCommand(rest);
       case 'template':
         return await runTemplateCommand(rest);
       case 'aoe':
@@ -122,7 +127,7 @@ export async function runDmCli(argv: string[]): Promise<number> {
         return await runRulesCommand(rest);
       default:
         console.error(
-          `DM_UNKNOWN_COMMAND 未知 fvtt-dm 子命令: ${sub}（可用: scene, actors, token, encounter, plutonium, journal, state, actions, uses, session, watch, ledger, move, action, run, template, aoe, manual, effect, rules）`
+          `DM_UNKNOWN_COMMAND 未知 fvtt-dm 子命令: ${sub}（可用: scene, actors, token, encounter, plutonium, journal, state, actions, uses, session, watch, ledger, move, action, run, next-turn, template, aoe, manual, effect, rules）`
         );
         return 1;
     }

@@ -1,15 +1,15 @@
 # FVTT Assistant Skills
 
 一套面向 Foundry VTT（dnd5e）的 agent 技能集合：新用户接入、连接、代操战斗、副 DM 账本与工具、遭遇设计、角色卡维护/翻译、数据模型与本地化排障，以及面向**玩家**的 **PL 模式**（改自己的卡、监听自己的回合、战术推荐、确认后一键执行）。
-全部基于 **Foundry 13.x + dnd5e 5.x + midi-qol 13.x** 实测整理（基线：Foundry 13.351 / dnd5e 5.3.3 / midi-qol 13.0.63 / arcanedesk-cli 0.3.1，2026-12-19）；PL 模式在 v0.4.4 完成真实非 GM 玩家账号全链路实测与防越权/防超游加固（详见 [PL-MODE.md](PL-MODE.md)）。
+全部基于 **Foundry 13.x + dnd5e 5.x + midi-qol 13.x** 实测整理（基线：Foundry 13.351 / dnd5e 5.3.3 / midi-qol 13.0.63，2026-12-20）；PL 模式在 v0.4.4 完成真实非 GM 玩家账号全链路实测与防越权/防超游加固（详见 [PL-MODE.md](PL-MODE.md)）。
 
 > **每次会话启动先问身份**：agent 会先问「这次您是 DM（默认）还是 PL（玩家）？」，未回答按 DM。用户可直接运行 `fvtt mode`（交互菜单）或 `fvtt mode dm` / `fvtt mode pl`；每次启动重新问。
-> **全量统一 CLI（v0.7.0）**：`fvtt`（`mode` / `onboard` / `launch` / `check` / `actor` / `translate` / `dm` / `pl`）、`fvtt-dm`（20 个 DM/副 DM/备团/Plutonium/战斗子命令）、`fvtt-pl`（PL 防超游子命令）。全部零第三方 npm 依赖（Node 24 原生 TS）、直连 CDP，不再在 `skills/` 内保留旧 `.ps1` 脚本。
+> **全量原生 CLI（v1.0.0）**：`fvtt`（`mode` / `onboard` / `launch` / `check` / `actor` / `translate` / `dm` / `pl`）、`fvtt-dm`（21 个 DM/副 DM/备团/Plutonium/战斗子命令，含 `next-turn`）、`fvtt-pl`（PL 防超游子命令）。**100% 原生 CDP 直连、零第三方 npm 依赖、彻底脱离 `arcanedesk-cli`**，不再在 `skills/` 内保留旧 `.ps1` 脚本。
 > **维护 / 二次开发先看 [MAINTAINING.md](MAINTAINING.md)**：源 = 仓库 `skills\` 与 `cli\`；`build.ps1` 校验/打包；`install.ps1 -LinkCli` 支持开发者直连源码免复制。
 >
 > **新用户先看 [ONBOARDING.md](ONBOARDING.md)**：直接运行 `fvtt onboard`（或包根 `pwsh -File onboard.ps1`）完成引导与原生 CDP 体检（`fvtt check`）。
 > **你是玩家？** 看 **[PL-MODE.md](PL-MODE.md)**：强制非 GM、严格防超游读遮罩与叙事写白名单、不暴露 `debug-eval`。
-> **依赖边界**：连接/体检/场景/Token/角色 CRUD/建卡/传图/Plutonium/Effect/汉化均已原生 CDP 实现；当前仅战斗执行委托外部 `arcanedesk-cli`（不打包、不需要上游 `arcane-*` Skill）。详见 **[DEPENDENCIES.md](DEPENDENCIES.md)**。
+> **零外部 CLI 依赖**：自 v1.0.0 起，连接/体检/场景/Token/角色 CRUD/建卡/传图/Plutonium/Effect/汉化与全部 DM/PL 原生战斗引擎均由 `cli/` 直连 Chrome CDP 原生实现，仅需 Node.js 24.x + Chrome（不再依赖 `arcanedesk-cli` 或上游 `arcane-*` Skill）。详见 **[DEPENDENCIES.md](DEPENDENCIES.md)**。
 
 > 本包**不包含**任何特定世界的地址、账号、token id、截图或对局记录。连接参数由使用者自己的 `.fvtt-assistant.json` 提供。
 
@@ -24,8 +24,8 @@
 
 ## 环境要求
 
-- Windows 10/11 + PowerShell 7（`pwsh`）；Node.js **24.x**（上游 `arcanedesk-cli` 的安装要求）；Chrome。
-- `arcanedesk-cli`（`npm i -g @arcanedesk-cli/cli@latest`，期望 `>= 0.3.0`）。装好后用它拉取/更新上游技能（`arcanedesk-cli skill pull --out <某个目录>`；单入口 `arcanedesk-cli` 用 `npx skills add tanis90/arcanedesk --skill arcanedesk-cli ...` 安装，详见 `arcanedesk-cli/setup.md`）。**完整安装/升级步骤见 [DEPENDENCIES.md](DEPENDENCIES.md) A 节。**
+- Windows 10/11 + PowerShell 7（`pwsh`）；**Node.js 24.x**（原生 TS + 内置 `fetch`/`WebSocket`，零 `npm install`）；Chrome。
+- **零外部 CLI 依赖**（v1.0.0 起彻底移除 `arcanedesk-cli`，详见 [DEPENDENCIES.md](DEPENDENCIES.md)）。
 - 一个可登录的 Foundry VTT 世界（dnd5e 系统），以及一个给 agent 用的 **GM 账号**（推荐专用账号）。
 - 战斗/副 DM 类技能假设装了 **midi-qol**（13.x），可选 DAE、times-up、ActiveAuras / auraeffects、dfreds-convenient-effects。
 - 遭遇设计用到 **Plutonium** 模块；Plutonium 导入/遭遇设计里的中文名查询用到 dnd5e 2024 规则。
@@ -96,6 +96,13 @@ pwsh -File .\onboard.ps1
 - **PL 模式（v0.4.4 已在真实非 GM 玩家账号完成全链路实测 + 离线回归全绿）**：严格由插件自身实施 `mode=pl` 隔离、强制非 GM、防超游读遮罩（过滤 `hidden=true` 与非 OBSERVER 敌方精确 HP/AC）与写白名单（仅允许叙事/外貌/物品描述文本）。一键执行仅覆盖 `execution=immediate` 动作；模板/AoE、移动、反应需玩家手动。详见 `PL-MODE.md`。
 
 ## 版本
+
+v1.0.0 — 2026-12-20。原生战斗引擎全量替换，**彻底脱离 `arcanedesk-cli`**（零外部 CLI 依赖、零第三方 npm 依赖；离线 119 项全绿 + 真实 Foundry `13.351` / `dnd5e 5.3.3` / `Midi-QOL 13.0.63` / `Plutonium 2.18.3.v13` / `Babele 2.9.1` 实机验收通过）：
+- **原生战斗引擎（`cli/src/core/native-combat.ts` + `cli/src/core/browser/*.js`）**：
+  - 全量原生实现 `turn-context` / `battle-context` / `token-actions` / `next-turn`（`game.combat.nextTurn()`）与 `useDmAction` / `executeDmTurn` / `executePlTurn`，支持复用调用方单条 `CdpSession` WebSocket。
+  - 基于真实 Foundry v13 实测适配：`Token#setTarget` + `UserTargets` 选目标（v13 已移除 `game.user.updateTokenTargets`）、dnd5e 5.3.3 武器基础伤害去重、Foundry v13 `<dialog>` / `*Dialog` / 中文 Babele 标题（`攻击检定` 等）1.9s 快速 `RESOLVE_DIALOG` 检测、投掷/多用武器 `input.attackMode` 支持、`PL ACTIONS` 空法术位 `[无可用环位]` / `slots=EMPTY` 标注与 PL 源头物理隔离。
+- **彻底移除外部 `arcanedesk-cli` 依赖**：删除 `cli/src/core/arcanedesk.ts`、`tests/dm-cli-selftest/mock-arcanedesk.mjs`、`tests/pl-mode-selftest/fake-cli.js`；全部 4 套离线回归套件（`pl-cli` 53 + `dm-cli` 34 + `extended-cli` 16 + `native-combat` 17 = **120 passed, 0 failed**）100% 跑在原生 CDP 引擎上；新增独立推回合子命令 `fvtt-dm next-turn`。
+- **真机实测验收**：在真实 Foundry `13.351` / `dnd5e 5.3.3` / `Midi-QOL 13.0.63` / `Plutonium 2.18.3.v13` 完成 `fvtt check`（0 WARN）、DM 战斗 `state` / `actions` / `action`（攻击、升环、模板与召唤拦截、空环位拒绝、`RESOLVE_DIALOG` 1.9s 快速挂起保护）、2 回合批处理 `fvtt-dm run`（2.24s 完成 2 移动 + 2 投掷攻击 + 2 `nextTurn`）+ 0HP NPC 自动跳过、`fvtt-dm template --dry-run`、`fvtt-dm plutonium candidates/statblock/import --dry-run`、`fvtt actor create --apply`（含 `requestId` 幂等防重）与 `fvtt actor set-token`（原生 `FilePicker.upload` 回读一致）。
 
 v0.7.0 — 2026-12-20。全量 CLI 化收束 + 原生 CDP 扩张 + 14 Skill 瘦身为 4 个核心 Skill（正文降重 91%）：
 - **剩余能力全量 CLI 化（全部原生 CDP / 纯离线，不新增任何 `arcanedesk-cli` 依赖）**：

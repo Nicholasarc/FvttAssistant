@@ -1,7 +1,8 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { invokePlBattleContextForTokens, type ArcaneBattleCombatant } from '../core/arcanedesk.ts';
+import type { CdpSession } from '../core/cdp.ts';
+import { getCombatEngine, type CombatBattleCombatant } from '../core/combat-engine.ts';
 import type { FvttConfig } from '../core/config.ts';
 import { CliError } from '../core/errors.ts';
 
@@ -46,10 +47,11 @@ export interface PlRecommendationRecord {
 
 interface ActionsCacheDoc {
   schema: 'pl.actions-cache.v1';
+  engine?: string;
   battleId: string;
   cachedAt: string;
   tokenIds: string[];
-  combatants: ArcaneBattleCombatant[];
+  combatants: CombatBattleCombatant[];
 }
 
 export function writeJsonFile(filePath: string, obj: unknown): void {
@@ -108,8 +110,9 @@ export async function getBattleActionsCached(
   battleId: string,
   myTokenIds: string[],
   refresh = false,
-  timeoutMs = 30000
-): Promise<{ combatants: ArcaneBattleCombatant[]; fromCache: boolean }> {
+  timeoutMs = 30000,
+  session?: CdpSession
+): Promise<{ combatants: CombatBattleCombatant[]; fromCache: boolean }> {
   const mine = Array.from(new Set(myTokenIds.filter(Boolean).map(String)));
   const safeId = battleId ? battleId.replace(/[^A-Za-z0-9_-]/g, '_') : '';
   const cachePath = safeId ? path.join(cfg.plStateDir, `actions-${safeId}.json`) : '';
@@ -120,8 +123,10 @@ export async function getBattleActionsCached(
       const cachedAtMs = Date.parse(String(cached.cachedAt ?? ''));
       const cachedSet = new Set((cached.tokenIds ?? []).map(String));
       const allCovered = mine.every((id) => cachedSet.has(id));
+      const engineMatches = (cached.engine ?? 'arcanedesk') === cfg.engine;
       if (
         cached.battleId === battleId &&
+        engineMatches &&
         allCovered &&
         Number.isFinite(cachedAtMs) &&
         Date.now() - cachedAtMs < 30 * 60 * 1000
@@ -133,10 +138,11 @@ export async function getBattleActionsCached(
     }
   }
 
-  const filtered = await invokePlBattleContextForTokens(cfg, mine, timeoutMs);
+  const filtered = await getCombatEngine(cfg).getPlBattleContextForTokens(cfg, mine, timeoutMs, session);
   if (cachePath) {
     const doc: ActionsCacheDoc = {
       schema: 'pl.actions-cache.v1',
+      engine: cfg.engine,
       battleId,
       cachedAt: new Date().toISOString(),
       tokenIds: mine,

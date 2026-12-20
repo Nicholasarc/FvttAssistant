@@ -1,5 +1,4 @@
-﻿#requires -Version 7
-<#
+﻿<#
   全仓库静态语法与入口自检：
     1) 全仓库 *.ps1 AST 语法检查（排除 .git / release）
     2) cli\src\*\browser\*.js async 函数体语法检查（通过 node）
@@ -19,19 +18,20 @@ foreach ($file in $psFiles) {
 
 # 2) CLI 浏览器端 JS async 函数体语法检查
 $jsDirs = @(
+  (Join-Path $repo 'cli\src\core\browser'),
   (Join-Path $repo 'cli\src\pl\browser'),
   (Join-Path $repo 'cli\src\dm\browser'),
   (Join-Path $repo 'cli\src\actor\browser')
 )
 $jsCheck = @'
-const fs = require("fs"), path = require("path");
+const fs = require('fs'), path = require('path');
 const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor;
 for (const dir of process.argv.slice(1)) {
-  if (!fs.existsSync(dir)) throw new Error("Missing dir: " + dir);
+  if (!fs.existsSync(dir)) throw new Error('Missing dir: ' + dir);
   for (const f of fs.readdirSync(dir)) {
-    if (!f.endsWith(".js")) continue;
-    const src = fs.readFileSync(path.join(dir, f), "utf8");
-    new AsyncFunction("arg", src);
+    if (!f.endsWith('.js')) continue;
+    const src = fs.readFileSync(path.join(dir, f), 'utf8');
+    new AsyncFunction('arg', src);
   }
 }
 '@

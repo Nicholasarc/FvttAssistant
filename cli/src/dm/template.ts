@@ -1,5 +1,5 @@
 import { parseArgs } from 'node:util';
-import { invokeDmTokenActions } from '../core/arcanedesk.ts';
+import { getCombatEngine } from '../core/combat-engine.ts';
 import { CdpSession } from '../core/cdp.ts';
 import { CliError, extractErrorMessage } from '../core/errors.ts';
 import { loadDmConfig, parseFloatArg, parseIntArg } from './guards.ts';
@@ -149,7 +149,7 @@ export async function runTemplateCommand(argv: string[]): Promise<number> {
     let contractMode = '';
     let contractExec = '';
     try {
-      const actions = await invokeDmTokenActions(cfg, tokenId);
+      const actions = await getCombatEngine(cfg).getDmTokenActions(cfg, tokenId, undefined, session);
       const taAct = actions.find((a) => a.activityId === cand.activityId && a.itemId === cand.itemId);
       if (taAct) {
         contractMode = String(taAct.inputContract?.mode ?? '');

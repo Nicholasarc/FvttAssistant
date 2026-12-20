@@ -1,5 +1,4 @@
-﻿#requires -Version 7
-<#
+﻿<#
   构建脚本（自动识别两种布局）：
     A) 工作区模式（作者本机）：脚本位于 <工作区>\dist\fvtt-assistant\build.ps1，
        且 <工作区>\.agents\skills\fvtt-pl-mode\SKILL.md 存在：
@@ -25,7 +24,7 @@ $dist = Split-Path -Parent $pkg
 $workspace = if ($dist) { Split-Path -Parent $dist } else { '' }
 $wsSrc = if ($workspace) { Join-Path $workspace '.agents\skills' } else { '' }
 $manifestPath = Join-Path $pkg 'manifest.json'
-$manifest = Get-Content -Raw -LiteralPath $manifestPath | ConvertFrom-Json -AsHashtable
+$manifest = Get-Content -Raw -Encoding UTF8 -LiteralPath $manifestPath | ConvertFrom-Json
 $version = [string]$manifest.version
 if (-not $version) { throw 'manifest.json 缺少 version' }
 

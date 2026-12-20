@@ -1,63 +1,207 @@
+import type { CdpSession } from './cdp.ts';
 import type { FvttConfig } from './config.ts';
-import {
-  invokeDmBattleContext,
-  invokeDmExecuteTurn,
-  invokeDmNextTurn,
-  invokeDmTokenActions,
-  invokeDmTurnContext,
-  invokeDmUseAction,
-  invokePlBattleContextForTokens,
-  invokePlExecuteTurn,
-  invokePlTurnContext,
-  type ArcaneBattleCombatant,
-  type ArcaneBattleContext,
-  type ArcaneExecuteTurnAction,
-  type ArcaneExecuteTurnResponse,
-  type ArcaneTurnContext,
-  type DmNextTurnResult,
-  type DmTokenActionEntry,
-  type DmTurnContext,
-  type DmUseActionResult
-} from './arcanedesk.ts';
+import { nativeCombatEngine } from './native-combat.ts';
 
-/**
- * 战斗引擎抽象接口（第二阶段彻底脱离 arcanedesk-cli 的唯一替换边界）。
- *
- * 当前仓库所有非战斗能力（CDP 连接、体检、场景、Token、账本、移动、模板、AoE、手动结算、
- * Effect、监听、角色 CRUD/建卡/传图、Plutonium 导入、规则检索、汉化）均已原生实现，
- * 仅以下 6 个战斗方法仍经由外部 arcanedesk-cli 适配器委托。
- */
-export interface CombatEngine {
-  readonly name: string;
-  getPlTurnContext(cfg: FvttConfig, timeoutMs?: number): Promise<ArcaneTurnContext>;
-  getPlBattleContextForTokens(cfg: FvttConfig, allowedTokenIds: string[], timeoutMs?: number): Promise<ArcaneBattleCombatant[]>;
-  executePlTurn(cfg: FvttConfig, actions: ArcaneExecuteTurnAction[], timeoutMs?: number): Promise<ArcaneExecuteTurnResponse>;
-  getDmTurnContext(cfg: FvttConfig, timeoutMs?: number): Promise<DmTurnContext>;
-  getDmBattleContext(cfg: FvttConfig, timeoutMs?: number): Promise<ArcaneBattleContext>;
-  getDmTokenActions(cfg: FvttConfig, tokenId: string, timeoutMs?: number): Promise<DmTokenActionEntry[]>;
-  useDmAction(cfg: FvttConfig, argsObj: Record<string, unknown>, timeoutMs?: number): Promise<DmUseActionResult>;
-  executeDmTurn(
-    cfg: FvttConfig,
-    actions: ArcaneExecuteTurnAction[],
-    advance?: boolean,
-    timeoutMs?: number
-  ): Promise<{ raw: string; parsed: ArcaneExecuteTurnResponse }>;
-  nextDmTurn(cfg: FvttConfig, timeoutMs?: number): Promise<DmNextTurnResult>;
+export interface CombatTurnContext {
+  battleId?: string | null;
+  ended?: boolean;
+  turn?: {
+    round?: number;
+    index?: number;
+    tokenId?: string;
+    name?: string;
+    actorId?: string;
+  };
+  actor?: {
+    availableActionIds?: string[];
+  };
 }
 
-export const arcanedeskCombatEngine: CombatEngine = {
-  name: 'arcanedesk',
-  getPlTurnContext: invokePlTurnContext,
-  getPlBattleContextForTokens: invokePlBattleContextForTokens,
-  executePlTurn: invokePlExecuteTurn,
-  getDmTurnContext: invokeDmTurnContext,
-  getDmBattleContext: invokeDmBattleContext,
-  getDmTokenActions: invokeDmTokenActions,
-  useDmAction: invokeDmUseAction,
-  executeDmTurn: invokeDmExecuteTurn,
-  nextDmTurn: invokeDmNextTurn
-};
+export interface CombatActionInput {
+  supported?: boolean;
+  mode?: string;
+  execution?: string;
+  required?: string[];
+  optional?: string[];
+}
 
-export function getCombatEngine(): CombatEngine {
-  return arcanedeskCombatEngine;
+export interface CombatActionTarget {
+  kind?: string | null;
+  count?: number | null;
+  range?: number | null;
+}
+
+export interface CombatAction {
+  id: string;
+  itemId?: string;
+  itemName?: string;
+  activityId?: string;
+  activityName?: string;
+  activation?: string;
+  name: string;
+  kind?: string;
+  summary?: string;
+  spellLevel?: number | null;
+  slotAvailable?: boolean;
+  usesAvailable?: boolean;
+  available?: boolean;
+  target?: CombatActionTarget;
+  input?: CombatActionInput;
+}
+
+export interface CombatBattleCombatant {
+  tokenId: string;
+  name: string;
+  actions: CombatAction[];
+}
+
+export interface CombatBattleContext {
+  battleId?: string | null;
+  combatants?: CombatBattleCombatant[];
+}
+
+export interface CombatExecuteTurnAction {
+  actionId: string;
+  targetTokenIds: string[];
+  input?: Record<string, unknown>;
+}
+
+export interface CombatExecuteTurnResponse {
+  status?: string;
+  code?: string;
+  message?: string;
+  [key: string]: unknown;
+}
+
+export interface DmTurnContextCombatant {
+  tokenId: string;
+  name?: string;
+  hp?: { value?: number; max?: number; temp?: number };
+  defeated?: boolean;
+  conditions?: string[];
+}
+
+export interface DmTurnContext {
+  battleId?: string | null;
+  ended?: boolean;
+  turn?: {
+    round?: number;
+    index?: number;
+    tokenId?: string;
+    name?: string;
+    actorId?: string;
+  };
+  actor?: {
+    hp?: { value?: number; max?: number; temp?: number };
+    concentration?: unknown;
+    resources?: Record<string, unknown>;
+    conditions?: string[];
+    availableActionIds?: string[];
+  };
+  combatants?: DmTurnContextCombatant[];
+}
+
+export interface DmTokenActionEntry {
+  actionId?: string;
+  itemId?: string;
+  itemName?: string;
+  activityId?: string;
+  activityName?: string;
+  kind?: string;
+  activation?: string;
+  summary?: string;
+  target?: CombatActionTarget;
+  spellLevel?: number | null;
+  slotAvailable?: boolean;
+  inputContract?: {
+    supported?: boolean;
+    mode?: string;
+    execution?: string;
+    required?: string[];
+    optional?: string[];
+    [key: string]: unknown;
+  };
+  [key: string]: unknown;
+}
+
+export interface DmUseActionResult {
+  raw: string;
+  ok: boolean;
+  error?: { code?: string; message?: string };
+  data?: {
+    status?: string;
+    code?: string;
+    message?: string;
+    damageRolled?: Array<{ formula?: string; total?: number }>;
+    tokenDiffs?: Array<{
+      tokenId?: string;
+      name?: string;
+      hpBefore?: number;
+      hpAfter?: number;
+      tempHpBefore?: number;
+      tempHpAfter?: number;
+      statusesAdded?: string[];
+      statusesRemoved?: string[];
+    }>;
+    slotDiffs?: Record<string, { before: number; after: number }>;
+    workflowState?: string | null;
+    [key: string]: unknown;
+  };
+}
+
+export interface DmNextTurnResult {
+  combat?: {
+    round?: number;
+    turn?: number;
+    current?: { tokenId?: string; name?: string } | null;
+    next?: { tokenId?: string; name?: string } | null;
+  };
+}
+
+/**
+ * 原生战斗引擎抽象接口（v1.0.0 起彻底脱离外部 arcanedesk-cli，全量基于原生 CDP 直连 Foundry）。
+ */
+export interface CombatEngine {
+  readonly name: 'native';
+  getPlTurnContext(cfg: FvttConfig, timeoutMs?: number, session?: CdpSession): Promise<CombatTurnContext>;
+  getPlBattleContextForTokens(
+    cfg: FvttConfig,
+    allowedTokenIds: string[],
+    timeoutMs?: number,
+    session?: CdpSession
+  ): Promise<CombatBattleCombatant[]>;
+  executePlTurn(
+    cfg: FvttConfig,
+    actions: CombatExecuteTurnAction[],
+    timeoutMs?: number,
+    session?: CdpSession
+  ): Promise<CombatExecuteTurnResponse>;
+  getDmTurnContext(cfg: FvttConfig, timeoutMs?: number, session?: CdpSession): Promise<DmTurnContext>;
+  getDmBattleContext(cfg: FvttConfig, timeoutMs?: number, session?: CdpSession): Promise<CombatBattleContext>;
+  getDmTokenActions(
+    cfg: FvttConfig,
+    tokenId: string,
+    timeoutMs?: number,
+    session?: CdpSession
+  ): Promise<DmTokenActionEntry[]>;
+  useDmAction(
+    cfg: FvttConfig,
+    argsObj: Record<string, unknown>,
+    timeoutMs?: number,
+    session?: CdpSession
+  ): Promise<DmUseActionResult>;
+  executeDmTurn(
+    cfg: FvttConfig,
+    actions: CombatExecuteTurnAction[],
+    advance?: boolean,
+    timeoutMs?: number,
+    session?: CdpSession
+  ): Promise<{ raw: string; parsed: CombatExecuteTurnResponse }>;
+  nextDmTurn(cfg: FvttConfig, timeoutMs?: number, session?: CdpSession): Promise<DmNextTurnResult>;
+}
+
+export { nativeCombatEngine };
+
+export function getCombatEngine(_cfg?: Pick<FvttConfig, 'engine'>): CombatEngine {
+  return nativeCombatEngine;
 }

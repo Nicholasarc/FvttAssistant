@@ -1,10 +1,5 @@
 import { parseArgs } from 'node:util';
-import {
-  invokeDmExecuteTurn,
-  invokeDmNextTurn,
-  invokeDmTurnContext,
-  type ArcaneExecuteTurnAction
-} from '../core/arcanedesk.ts';
+import { getCombatEngine, type CombatExecuteTurnAction } from '../core/combat-engine.ts';
 import { CdpSession } from '../core/cdp.ts';
 import { CliError, extractErrorMessage } from '../core/errors.ts';
 import { loadDmConfig, loadJsonObjectFromFileOrInline } from './guards.ts';
@@ -132,37 +127,37 @@ export async function runRunnerCommand(argv: string[]): Promise<number> {
   validatePlan(plan);
 
   const cfg = loadDmConfig(values.config);
+  const engine = getCombatEngine(cfg);
   const tags = loadBattleTags(cfg, values['tags-file']);
   const battleId = plan.battleId;
   const steps = plan.steps;
 
-  let state = await invokeDmTurnContext(cfg);
-  if (state.battleId !== battleId || state.ended) {
-    console.log(
-      `STOP: battle mismatch or ended. active=${state.battleId ?? 'null'} ended=${String(!!state.ended)} expected=${battleId}`
-    );
-    return 2;
-  }
-
-  if (values['dry-run']) {
-    console.log(
-      `DRYRUN battle=${state.battleId ?? ''} round=${state.turn?.round ?? ''} index=${state.turn?.index ?? ''} active=${state.turn?.name ?? ''} (${state.turn?.tokenId ?? ''})`
-    );
-    for (const s of steps) {
-      const opsText = s.ops.map((o) => {
-        if (o.move) return `move->[${o.move[0]},${o.move[1]}]`;
-        if (o.bonus) return `bonus:${o.bonus}`;
-        if (o.actions) return o.actions.map((a) => `actions:${a.actionId}->[${(a.targetTokenIds ?? []).join(',')}]`).join(' ; ');
-        if (o.actionId) return `${o.actionId}->[${(o.targetTokenIds ?? []).join(',')}]`;
-        return 'UNKNOWN-OP';
-      });
-      console.log(`  ${s.tag ?? ''} token=${s.tokenId} advance=${String(s.advance ?? true)} :: ${opsText.join(' ; ')}`);
-    }
-    return 0;
-  }
-
   const session = new CdpSession(cfg);
   try {
+    let state = await engine.getDmTurnContext(cfg, undefined, session);
+    if (state.battleId !== battleId || state.ended) {
+      console.log(
+        `STOP: battle mismatch or ended. active=${state.battleId ?? 'null'} ended=${String(!!state.ended)} expected=${battleId}`
+      );
+      return 2;
+    }
+
+    if (values['dry-run']) {
+      console.log(
+        `DRYRUN battle=${state.battleId ?? ''} round=${state.turn?.round ?? ''} index=${state.turn?.index ?? ''} active=${state.turn?.name ?? ''} (${state.turn?.tokenId ?? ''})`
+      );
+      for (const s of steps) {
+        const opsText = s.ops.map((o) => {
+          if (o.move) return `move->[${o.move[0]},${o.move[1]}]`;
+          if (o.bonus) return `bonus:${o.bonus}`;
+          if (o.actions) return o.actions.map((a) => `actions:${a.actionId}->[${(a.targetTokenIds ?? []).join(',')}]`).join(' ; ');
+          if (o.actionId) return `${o.actionId}->[${(o.targetTokenIds ?? []).join(',')}]`;
+          return 'UNKNOWN-OP';
+        });
+        console.log(`  ${s.tag ?? ''} token=${s.tokenId} advance=${String(s.advance ?? true)} :: ${opsText.join(' ; ')}`);
+      }
+      return 0;
+    }
     const confirmGuard = async (
       turn: NonNullable<typeof state.turn>,
       tid: string,
@@ -222,7 +217,7 @@ export async function runRunnerCommand(argv: string[]): Promise<number> {
       const tid = step.tokenId;
 
       if (!firstStep) {
-        state = await invokeDmTurnContext(cfg);
+        state = await engine.getDmTurnContext(cfg, undefined, session);
       }
       firstStep = false;
       if (state.battleId !== battleId || state.ended) {
@@ -240,7 +235,7 @@ export async function runRunnerCommand(argv: string[]): Promise<number> {
       const actorHp = Number(state.actor?.hp?.value ?? 0);
       if (actorHp <= 0) {
         await confirmGuard(turn, tid, 0, null, 'skip');
-        const nt = await invokeDmNextTurn(cfg);
+        const nt = await engine.nextDmTurn(cfg, undefined, session);
         const c = nt.combat;
         const cur = c?.current ? `${c.current.name}(${c.current.tokenId})` : 'null';
         console.log(`SKIP[${tag}]: actor hp=${actorHp} 倒地跳过 -> round=${c?.round ?? ''} index=${c?.turn ?? ''} current=${cur}`);
@@ -309,7 +304,7 @@ export async function runRunnerCommand(argv: string[]): Promise<number> {
         }
 
         if (op.actionId || op.actions) {
-          const actionsArr: ArcaneExecuteTurnAction[] = op.actions
+          const actionsArr: CombatExecuteTurnAction[] = op.actions
             ? op.actions.map((a) => ({
                 actionId: String(a.actionId),
                 targetTokenIds: (a.targetTokenIds ?? []).map(String),
@@ -324,7 +319,7 @@ export async function runRunnerCommand(argv: string[]): Promise<number> {
               ];
 
           const t0 = Date.now();
-          const { raw, parsed: exec } = await invokeDmExecuteTurn(cfg, actionsArr, false);
+          const { raw, parsed: exec } = await engine.executeDmTurn(cfg, actionsArr, false, undefined, session);
           if (exec.status !== 'completed') {
             console.log(`STOP[${tag}#${opIndex}]: execute-turn status=${exec.status ?? ''} raw=${raw.slice(0, 500)}`);
             return 2;
@@ -384,7 +379,7 @@ export async function runRunnerCommand(argv: string[]): Promise<number> {
 
       if (step.advance !== false) {
         await confirmGuard(turn, tid, movementUsed, null, 'advance');
-        const nt = await invokeDmNextTurn(cfg);
+        const nt = await engine.nextDmTurn(cfg, undefined, session);
         const c = nt.combat;
         const cur = c?.current ? `${c.current.name}(${c.current.tokenId})` : 'null';
         console.log(`ADVANCE[${tag}]: round=${c?.round ?? ''} index=${c?.turn ?? ''} current=${cur}`);
@@ -392,7 +387,7 @@ export async function runRunnerCommand(argv: string[]): Promise<number> {
     }
 
     console.log('--- final ---');
-    const fin = await invokeDmTurnContext(cfg);
+    const fin = await engine.getDmTurnContext(cfg, undefined, session);
     console.log(
       `round=${fin.turn?.round ?? ''} index=${fin.turn?.index ?? ''} turn=${fin.turn?.name ?? ''} (${fin.turn?.tokenId ?? ''}) ended=${String(!!fin.ended)}`
     );

@@ -164,56 +164,134 @@ export class FakeDmCdpServer {
         ...a,
         id: a._id || a.id,
         _id: a._id || a.id,
-        async use() {
-          // 模拟 template 工作流进入 AwaitTemplate
-          const cardId = 'card-' + crypto.randomBytes(4).toString('hex');
-          const msg = {
+        async use(usage) {
+          syncIn();
+          st.useCalls = st.useCalls || [];
+          st.useCalls.push({
+            tokenId: raw._ownerTokenId,
+            itemId: raw.id,
+            activityId: a._id || a.id,
+            attackRollMode: usage?.midiOptions?.workflowOptions?.disadvantage
+              ? 'disadvantage'
+              : usage?.midiOptions?.workflowOptions?.advantage
+                ? 'advantage'
+                : 'normal',
+            targets: Array.from(currentTargets)
+          });
+
+          // Template activity -> enters AwaitTemplate for fvtt-dm template test D9
+          if (a.target?.template?.type) {
+            const cardId = 'card-' + crypto.randomBytes(4).toString('hex');
+            const msg = {
+              id: cardId,
+              timestamp: Date.now(),
+              content: `<p>${raw.name}</p>`,
+              speaker: { alias: raw._ownerName || 'Caster' },
+              flags: { 'midi-qol': { messageType: 'item' } }
+            };
+            st.messages.push(msg);
+            const wfId = 'ChatMessage.' + cardId;
+            const wf = {
+              id: wfId,
+              activity: a,
+              token: { id: raw._ownerTokenId, document: { id: raw._ownerTokenId } },
+              WorkflowState_AwaitTemplate: 1,
+              WorkflowState_Completed: 2,
+              WorkflowState_Abort: 3,
+              currentAction: 1,
+              suspended: true,
+              targets: new Set(),
+              failedSaves: new Set(),
+              nameForState(code) {
+                return { 1: 'AwaitTemplate', 2: 'Completed', 3: 'Abort' }[code] ?? 'Unknown';
+              },
+              async processPlacedTemplates(tdocs) {
+                const targets = [];
+                for (const tk of st.tokens) {
+                  if (tk.id === raw._ownerTokenId) continue;
+                  const ac = st.actors[tk.actorId];
+                  if (!ac) continue;
+                  if (tk.disposition < 0 && (ac.hp?.value ?? 0) > 0) {
+                    ac.hp.value = Math.max(0, ac.hp.value - 14);
+                    targets.push({ id: tk.id, name: tk.name });
+                  }
+                }
+                const casterTk = st.tokens.find((t) => t.id === raw._ownerTokenId);
+                const casterAc = casterTk ? st.actors[casterTk.actorId] : null;
+                if (casterAc?.spells?.spell3 && casterAc.spells.spell3.value > 0) {
+                  casterAc.spells.spell3.value -= 1;
+                }
+                wf.targets = new Set(targets);
+                wf.failedSaves = new Set(targets);
+                wf.currentAction = 2; // Completed
+                wf.suspended = false;
+                syncOut();
+                return tdocs.length > 0;
+              }
+            };
+            self.workflows.set(wfId, wf);
+            syncOut();
+            return wf;
+          }
+
+          // Simulate suspended dialog (indeterminate) when requested by test D7b
+          if (st.mockNextUseActionStatus === 'indeterminate') {
+            st.mockNextUseActionStatus = null;
+            const cardId = 'card-' + crypto.randomBytes(4).toString('hex');
+            st.messages.push({ id: cardId, timestamp: Date.now(), speaker: { token: raw._ownerTokenId }, flags: { 'midi-qol': { messageType: 'item' } }, rolls: [] });
+            st.dialogs = st.dialogs || [];
+            st.dialogs.push({ id: 'dlg-ind-' + cardId, title: 'Reaction' });
+            const wfId = 'ChatMessage.' + cardId;
+            const wf = {
+              id: wfId,
+              WorkflowState_Completed: 2,
+              WorkflowState_Abort: 3,
+              currentAction: 1,
+              suspended: true,
+              damageRolls: [],
+              nameForState: (code) => ({ 1: 'AwaitReaction', 2: 'Completed', 3: 'Abort' }[code] ?? 'Unknown')
+            };
+            self.workflows.set(wfId, wf);
+            syncOut();
+            return wf;
+          }
+
+          // Normal immediate action execution (Scimitar / attacks)
+          for (const tid of currentTargets) {
+            const tk = st.tokens.find((t) => t.id === tid);
+            const ac = tk ? st.actors[tk.actorId] : null;
+            if (ac && ac.hp) {
+              ac.hp.value = Math.max(0, Number(ac.hp.value ?? 0) - 6);
+            }
+          }
+          const cardId = 'atk-' + crypto.randomBytes(4).toString('hex');
+          st.messages.push({
             id: cardId,
-            timestamp: Date.now(),
-            content: `<p>${raw.name}</p>`,
-            speaker: { alias: raw._ownerName || 'Caster' },
-            flags: { 'midi-qol': { messageType: 'item' } }
-          };
-          st.messages.push(msg);
+            timestamp: Date.now() + 5,
+            speaker: { token: raw._ownerTokenId || '', alias: raw._ownerName || '' },
+            flags: {
+              'midi-qol': {
+                messageType: 'attack',
+                d20AttackRoll: 15,
+                attackRoll: { total: 19 },
+                isHit: true,
+                isCritical: false
+              }
+            },
+            rolls: [
+              { formula: '1d20 + 4', total: 19 },
+              { formula: '1d6 + 2', total: 6 }
+            ]
+          });
           const wfId = 'ChatMessage.' + cardId;
           const wf = {
             id: wfId,
-            activity: a,
-            token: { id: raw._ownerTokenId, document: { id: raw._ownerTokenId } },
-            WorkflowState_AwaitTemplate: 1,
             WorkflowState_Completed: 2,
             WorkflowState_Abort: 3,
-            currentAction: 1,
-            suspended: true,
-            targets: new Set(),
-            failedSaves: new Set(),
-            nameForState(code) {
-              return { 1: 'AwaitTemplate', 2: 'Completed', 3: 'Abort' }[code] ?? 'Unknown';
-            },
-            async processPlacedTemplates(tdocs) {
-              // 命中范围内所有 hostile 存活目标，扣 14 伤害并消耗 spell3
-              const targets = [];
-              for (const tk of st.tokens) {
-                if (tk.id === raw._ownerTokenId) continue;
-                const ac = st.actors[tk.actorId];
-                if (!ac) continue;
-                if (tk.disposition < 0 && (ac.hp?.value ?? 0) > 0) {
-                  ac.hp.value = Math.max(0, ac.hp.value - 14);
-                  targets.push({ id: tk.id, name: tk.name });
-                }
-              }
-              const casterTk = st.tokens.find((t) => t.id === raw._ownerTokenId);
-              const casterAc = casterTk ? st.actors[casterTk.actorId] : null;
-              if (casterAc?.spells?.spell3 && casterAc.spells.spell3.value > 0) {
-                casterAc.spells.spell3.value -= 1;
-              }
-              wf.targets = new Set(targets);
-              wf.failedSaves = new Set(targets);
-              wf.currentAction = 2; // Completed
-              wf.suspended = false;
-              syncOut();
-              return tdocs.length > 0;
-            }
+            currentAction: 2,
+            suspended: false,
+            damageRolls: [{ formula: '1d6 + 2', total: 6 }],
+            nameForState: (code) => ({ 2: 'Completed', 3: 'Abort' }[code] ?? 'Unknown')
           };
           self.workflows.set(wfId, wf);
           syncOut();
@@ -477,6 +555,16 @@ export class FakeDmCdpServer {
           curRaw.turn = 0;
           syncOut();
         },
+        async nextTurn() {
+          syncIn();
+          const curRaw = st.combats.find((x) => x.id === raw.id) || raw;
+          if (curRaw.combatants && curRaw.combatants.length > 0) {
+            curRaw.turn = ((curRaw.turn ?? 0) + 1) % curRaw.combatants.length;
+            if (curRaw.turn === 0) curRaw.round = (curRaw.round ?? 1) + 1;
+            syncOut();
+          }
+          return this;
+        },
         async delete() {
           syncIn();
           st.combats = st.combats.filter((x) => x.id !== raw.id);
@@ -527,13 +615,20 @@ export class FakeDmCdpServer {
       };
     };
 
+    let currentTargets = new Set();
+
     const makePlaceable = (raw) => {
       const doc = getTokenDoc(raw.id);
       return {
         get id() { return raw.id; },
         get name() { return raw.name; },
         get actor() { return doc.actor; },
-        document: doc
+        document: doc,
+        setTarget(targeted, opts = {}) {
+          if (opts.releaseOthers) currentTargets.clear();
+          if (targeted) currentTargets.add(raw.id);
+          else currentTargets.delete(raw.id);
+        }
       };
     };
 
@@ -661,9 +756,21 @@ export class FakeDmCdpServer {
       }
     };
 
+    const userTargetsProxy = {
+      get ids() { return new Set(currentTargets); },
+      clear() { currentTargets.clear(); },
+      [Symbol.iterator]() {
+        const list = Array.from(currentTargets).map((id) => {
+          const raw = st.tokens.find((t) => t.id === id);
+          return raw ? makePlaceable(raw) : { id };
+        });
+        return list[Symbol.iterator]();
+      }
+    };
+
     const gameObj = {
       get ready() { syncIn(); return st.ready !== false; },
-      get user() { return st.user; },
+      get user() { return { ...st.user, targets: userTargetsProxy, broadcastActivity() {} }; },
       get world() { return st.world; },
       get system() { return st.system; },
       get combats() { syncIn(); return makeCollection(st.combats.map((c) => makeCombatObj(c))); },

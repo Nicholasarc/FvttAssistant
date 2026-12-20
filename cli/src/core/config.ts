@@ -4,9 +4,11 @@ import { fileURLToPath } from 'node:url';
 import { CliError } from './errors.ts';
 
 export type FvttMode = 'gm' | 'pl';
+export type CombatEngineMode = 'native';
 
 export interface RawFvttConfig {
   mode?: string;
+  engine?: string;
   targetUrl?: string;
   cdpPort?: number | string;
   cdpHost?: string;
@@ -21,6 +23,7 @@ export interface FvttConfig {
   configPath: string | null;
   workspace: string;
   mode: FvttMode;
+  engine: CombatEngineMode;
   targetUrl: string;
   origin: string;
   cdpHost: string;
@@ -30,7 +33,6 @@ export interface FvttConfig {
   stateDir: string;
   plStateDir: string;
   ledgerDir: string;
-  cliExe: string;
 }
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -87,6 +89,17 @@ export function loadConfig(options: {
   const effModeRaw = (process.env.FVTT_MODE ?? raw.mode ?? 'gm').trim().toLowerCase();
   const mode: FvttMode = effModeRaw === 'pl' ? 'pl' : 'gm';
 
+  const engineRaw = String(process.env.FVTT_COMBAT_ENGINE ?? process.env.FVTT_ENGINE ?? raw.engine ?? 'native')
+    .trim()
+    .toLowerCase();
+  if (engineRaw !== 'native') {
+    throw new CliError(
+      'CONFIG_INVALID_ENGINE',
+      `v1.0.0 起已彻底移除外部 arcanedesk-cli，仅支持原生战斗引擎 engine=native（当前: ${engineRaw}）`
+    );
+  }
+  const engine: CombatEngineMode = 'native';
+
   if (options.requireMode === 'pl' && mode !== 'pl') {
     throw new CliError(
       'PL_MODE_NOT_ACTIVE',
@@ -135,7 +148,6 @@ export function loadConfig(options: {
   const stateDir = resolveRel(raw.stateDir, '.fvtt-assistant/state');
   const plStateDir = path.join(stateDir, 'pl');
   const ledgerDir = resolveRel(raw.ledgerDir, '.fvtt-assistant/battles');
-  const cliExe = String(process.env.FVTT_CLI_EXE ?? 'arcanedesk-cli').trim() || 'arcanedesk-cli';
 
   if (options.ensurePlDirs) {
     for (const sub of ['', 'recommendations', 'receipts']) {
@@ -151,6 +163,7 @@ export function loadConfig(options: {
     configPath,
     workspace,
     mode,
+    engine,
     targetUrl,
     origin,
     cdpHost,
@@ -159,7 +172,6 @@ export function loadConfig(options: {
     profile,
     stateDir,
     plStateDir,
-    ledgerDir,
-    cliExe
+    ledgerDir
   };
 }

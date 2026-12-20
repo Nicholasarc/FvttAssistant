@@ -13,13 +13,42 @@
           "biography": { "value": "<p>旧背景</p>", "public": "<p>公开版</p>" }
         },
         "currency": { "pp": 0, "gp": 10, "ep": 0, "sp": 5, "cp": 0 },
-        "spells": { "spell1": { "value": 2, "max": 4 }, "spell2": { "value": 0, "max": 2 } },
+        "spells": { "spell1": { "value": 2, "max": 4 }, "spell2": { "value": 0, "max": 2 }, "spell3": { "value": 1, "max": 1 } },
         "resources": { "primary": { "label": "气", "value": 1, "max": 3 } }
       },
       "statuses": [],
       "items": [
-        { "id": "itm-sword", "name": "长剑", "type": "weapon", "system": { "description": { "value": "一把长剑。" }, "quantity": 1 } },
-        { "id": "itm-spell", "name": "火球术", "type": "spell", "system": { "description": { "value": "范围伤害法术。" }, "level": 3 } }
+        {
+          "id": "itm-sword", "name": "长剑", "type": "weapon",
+          "system": {
+            "description": { "value": "一把长剑。" }, "quantity": 1,
+            "range": { "value": 5, "units": "ft" },
+            "damage": { "base": { "number": 1, "denomination": 8, "bonus": "3", "types": ["slashing"] } },
+            "activities": [
+              { "_id": "act-slash", "name": "斩击", "type": "attack", "activation": { "type": "action", "value": 1 }, "attack": { "type": { "value": "melee", "classification": "weapon" } }, "damage": { "includeBase": true, "parts": [] } }
+            ]
+          }
+        },
+        {
+          "id": "itm-spell", "name": "火球术", "type": "spell",
+          "system": {
+            "description": { "value": "范围伤害法术。" }, "level": 3, "prepared": 1,
+            "range": { "value": 150, "units": "ft" },
+            "activities": [
+              { "_id": "act-fireball", "name": "施放", "type": "save", "activation": { "type": "action", "value": 1 }, "save": { "ability": ["dex"], "dc": { "value": 15 } }, "damage": { "parts": [{ "number": 8, "denomination": 6, "types": ["fire"] }] }, "target": { "template": { "type": "sphere", "size": 20, "count": 1 } } }
+            ]
+          }
+        },
+        {
+          "id": "itm-heal", "name": "治疗术", "type": "spell",
+          "system": {
+            "description": { "value": "恢复生命。" }, "level": 1, "prepared": 1,
+            "range": { "units": "self" },
+            "activities": [
+              { "_id": "act-heal", "name": "治疗", "type": "heal", "activation": { "type": "action", "value": 1 }, "healing": { "number": 2, "denomination": 8, "types": ["healing"] } }
+            ]
+          }
+        }
       ]
     },
     { "id": "actor-other", "name": "别人的卡", "type": "character", "isOwner": false, "system": { "attributes": { "hp": { "value": 9, "max": 18, "temp": 0 }, "ac": { "value": 14 } } } }
@@ -62,5 +91,5 @@
       { "actorId": "npc-goblin", "tokenId": "tok-gob", "name": "地精", "side": "hostile", "static": { "maxHp": 12, "ac": 13, "speed": 30 }, "actions": [] }
     ]
   },
-  "executeEffects": [ { "actionId": "a2_slash", "targetTokenId": "tok-gob", "hpDelta": -7 } ]
+  "executeEffects": [ { "actionId": "act:itm-sword:act-slash", "targetTokenId": "tok-gob", "hpDelta": -7 } ]
 }

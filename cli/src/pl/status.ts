@@ -118,6 +118,8 @@ export async function printStatusWithSession(
     mode?: string;
     execution?: string;
     supported?: boolean;
+    slotAvailable?: boolean;
+    spellLevel?: number | null;
     optional: string[];
     required: string[];
   }> = [];
@@ -125,7 +127,7 @@ export async function printStatusWithSession(
   if (opts.actions && s.battle) {
     const mine = Array.isArray(s.myTokens) ? s.myTokens : [];
     const mineSet = new Set(mine.map(String));
-    const bc = await getBattleActionsCached(cfg, String(s.battle.id), mine, opts.refreshActions);
+    const bc = await getBattleActionsCached(cfg, String(s.battle.id), mine, opts.refreshActions, undefined, session);
     for (const cb of bc.combatants) {
       if (!mineSet.has(String(cb.tokenId))) continue;
       for (const a of cb.actions ?? []) {
@@ -142,6 +144,8 @@ export async function printStatusWithSession(
           mode: contract.mode,
           execution: contract.execution,
           supported: contract.supported,
+          slotAvailable: a.slotAvailable,
+          spellLevel: a.spellLevel,
           optional: Array.isArray(contract.optional) ? contract.optional : [],
           required: Array.isArray(contract.required) ? contract.required : []
         });
@@ -252,8 +256,9 @@ export async function printStatusWithSession(
       console.log(`PL ACTIONS n=${actionsOut.length}`);
       for (const a of actionsOut) {
         const opt = a.optional.join(',');
+        const slotTag = a.slotAvailable === false ? ' slots=EMPTY' : '';
         console.log(
-          `  ACTION id=${a.actionId} token=${a.tokenId} kind=${a.kind ?? ''} name="${a.name}" summary="${truncateOneLine(a.summary, 120)}" target=${a.target?.kind ?? ''}/${a.target?.count ?? ''}/${a.target?.range ?? ''} mode=${a.mode ?? ''} exec=${a.execution ?? ''} optional=[${opt}]`
+          `  ACTION id=${a.actionId} token=${a.tokenId} kind=${a.kind ?? ''} name="${a.name}" summary="${truncateOneLine(a.summary, 120)}" target=${a.target?.kind ?? ''}/${a.target?.count ?? ''}/${a.target?.range ?? ''} mode=${a.mode ?? ''} exec=${a.execution ?? ''} optional=[${opt}]${slotTag}`
         );
       }
     }
