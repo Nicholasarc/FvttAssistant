@@ -142,7 +142,7 @@ $stage = Join-Path ([System.IO.Path]::GetTempPath()) ('fvtt-assistant-build-' + 
 $stagePkg = Join-Path $stage 'fvtt-assistant'
 try {
   New-Item -ItemType Directory -Force -Path $stagePkg | Out-Null
-  $rootFiles = @('README.md', 'ONBOARDING.md', 'PL-MODE.md', 'PHILOSOPHY.md', 'MAINTAINING.md', 'CHANGELOG.md', 'DEPENDENCIES.md', 'AGENT-SETUP.md', 'manifest.json', 'package.json', 'config.example.json', 'install.ps1', 'onboard.ps1', 'check.ps1', 'build.ps1')
+  $rootFiles = @('LICENSE', 'README.md', 'ONBOARDING.md', 'PL-MODE.md', 'PHILOSOPHY.md', 'MAINTAINING.md', 'CHANGELOG.md', 'DEPENDENCIES.md', 'AGENT-SETUP.md', 'manifest.json', 'package.json', 'config.example.json', 'install.ps1', 'onboard.ps1', 'check.ps1', 'build.ps1')
   foreach ($f in $rootFiles) {
     $src = Join-Path $pkg $f
     if (-not (Test-Path -LiteralPath $src)) { throw ("缺少包根文件: {0}" -f $f) }

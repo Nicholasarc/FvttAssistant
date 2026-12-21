@@ -62,7 +62,19 @@ export function saveLedgerMirror(cfg: FvttConfig, ledger: DeputyLedger | null | 
   const dir = path.join(cfg.ledgerDir, ledger.battleId);
   fs.mkdirSync(dir, { recursive: true });
   const filePath = path.join(dir, 'ledger.json');
-  fs.writeFileSync(filePath, `${JSON.stringify(ledger, null, 2)}\n`, 'utf8');
+  const content = `${JSON.stringify(ledger, null, 2)}\n`;
+  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`;
+  try {
+    fs.writeFileSync(tmpPath, content, 'utf8');
+    fs.renameSync(tmpPath, filePath);
+  } catch (err) {
+    try {
+      fs.unlinkSync(tmpPath);
+    } catch {
+      // ignore cleanup error
+    }
+    throw err;
+  }
   return filePath;
 }
 

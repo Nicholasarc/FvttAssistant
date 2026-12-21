@@ -7,6 +7,7 @@ import { parseArgs } from 'node:util';
 import { CdpSession } from '../core/cdp.ts';
 import { loadConfig, type FvttConfig } from '../core/config.ts';
 import { CliError, extractErrorMessage, isCliError } from '../core/errors.ts';
+import { resolvePythonExecutable } from '../core/python.ts';
 import { runActorsCommand as runDmActorsCommand } from '../dm/actors.ts';
 import { loadJsonObjectFromFileOrInline } from '../dm/guards.ts';
 import { runActorCommand as runPlActorCommand, runPlActorItemCommand } from '../pl/actor.ts';
@@ -627,7 +628,7 @@ export async function runActorDomainCommand(argv: string[]): Promise<number> {
 
     // 1) 纯离线子命令（不要求 .fvtt-assistant.json，DM/PL 通用）
     if (sub === 'make-token') {
-      const pyExe = process.env.FVTT_PYTHON || 'python';
+      const pyExe = resolvePythonExecutable();
       const res = spawnSync(pyExe, [MAKE_TOKEN_PY, ...rest], { stdio: 'inherit', windowsHide: true });
       if (res.error) {
         throw new CliError('MAKE_TOKEN_EXEC_ERROR', `调用 Python make-token 失败: ${res.error.message}`);

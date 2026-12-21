@@ -1,6 +1,6 @@
 # 维护与交接（GitHub 仓库版 · v1.0.0 起）
 
-仓库：<https://github.com/Nicholasarc/FvttAssistant>（private）。本仓库自包含且**零外部 CLI / 零第三方 npm 依赖**：
+仓库：<https://github.com/Nicholasarc/FvttAssistant>（public，MIT）。本仓库自包含且**零外部 CLI / 零第三方 npm 依赖**：
 - `cli/` 是统一的零 npm 运行时依赖 Node 24/TS CLI（覆盖入口连接、公用角色卡域、离线汉化、DM/副 DM 全流程、PL 防超游全流程与 100% 原生 CDP 战斗引擎）；
 - `skills/` 仅保留 **4 个精简核心 Skill**（`fvtt-onboarding`、`fvtt-dm`、`fvtt-pl`、`fvtt-actor`）与按需 `references/`，**0 个遗留脚本**；
 - `tests/` 包含完整的离线回归套件（`pl-cli.test.ts`、`dm-cli.test.ts`、`extended-cli.test.ts`、`native-combat.test.ts`、`assist.test.ts`、`session.test.cjs` + 语法、文档防腐与零遗留脚本守卫），通过根目录 `npm test` 一键执行。
@@ -16,7 +16,7 @@
 | `cli\` | **统一 Node/TS CLI 源（唯一执行实现）** | 零第三方 npm 依赖、零外部 `arcanedesk-cli` 依赖（Node 24 原生 TS / `fetch` / `WebSocket`）。<br>- 入口：`bin\fvtt.ts`、`bin\fvtt-dm.ts`、`bin\fvtt-pl.ts`<br>- 核心：`src\core\*`（`cdp.ts` 原生 CDP、`config.ts`、`mode.ts`、`launch.ts`、`check.ts`、`onboard.ts`、`corpus.ts`、`combat-engine.ts`、`native-combat.ts`、`browser\*.js`、`notify.ts`）<br>- 公用角色卡：`src\actor\*`（DM/PL 共享 + `mode` 策略门禁，原生 `Actor.create`/`FilePicker.upload`/Item CRUD/`make-token`）<br>- 离线汉化：`src\translate\*`（纯 Node，硬锁 `class/subclass/race/background`）<br>- 模式命令：`src\dm\*`（20 个子命令含 `plutonium`）、`src\pl\*`（不暴露 `debug-eval`）<br>- 静态资产与可选 Pillow 辅助：`assets\*`、`src\helpers\*.py` |
 | `skills\fvtt-*`（4 个） | **精简技能源（source of truth）** | `fvtt-onboarding`、`fvtt-dm`、`fvtt-pl`、`fvtt-actor`。只放触发边界、红线、工作流与 `--help` 索引，深度知识下沉至 `references/`；**禁止在 `skills/` 中新增脚本文件**（`run-tests.ps1` 会硬拦截）。 |
 | `build.ps1` | 构建脚本 | `pwsh -File build.ps1`：校验 `manifest.json` 的 `skills` 与 `skills\fvtt-*` 一致、无 `cli\node_modules`，把包根文件 + `skills\` + `cli\` 打进 `release\fvtt-assistant-v<version>.zip`。`-CheckOnly` 只校验。 |
-| `install.ps1` | 安装脚本 | 复制 `skills/fvtt-*` 到目标目录并配置全局垫片。<br>- 作者本机开发模式：`pwsh -File install.ps1 -SkillsDir D:\DND\5E\.agents\skills -LinkCli -CleanObsolete -SkipConfig`（全局垫片直指本仓库 `cli\bin\fvtt*.ts`，不产生重复 `fvtt-cli` 副本）<br>- 分发模式（不加 `-LinkCli`）：复制 `cli/` 到 `<SkillsDir>\..\fvtt-cli`。 |
+| `install.ps1` | 安装脚本 | 复制 `skills/fvtt-*` 到目标目录并配置全局垫片。<br>- 作者本机开发模式：`pwsh -File install.ps1 -SkillsDir <workspace>\.agents\skills -LinkCli -CleanObsolete -SkipConfig`（全局垫片直指本仓库 `cli\bin\fvtt*.ts`，不产生重复 `fvtt-cli` 副本）<br>- 分发模式（不加 `-LinkCli`）：复制 `cli/` 到 `<SkillsDir>\..\fvtt-cli`。 |
 | `release.ps1` | 发布脚本 | 一条命令完成：校验版本/README/tag → `tsc --noEmit` + 全套离线回归（含 `assist.test.ts`）→ `build.ps1` → `git commit`/tag/push → 自动通过 `gh release create` 发布 GitHub Release（提取 `CHANGELOG.md` 说明并上传 zip/tgz，`-SkipGhRelease` 可跳过）→ 若传 `-InstallSkillsDir` 或设置了 `FVTT_INSTALL_SKILLS_DIR` 则同步并校验哈希一致。 |
 | `tests\` | **离线回归套件（canonical）** | `tests\pl-mode-selftest\pl-cli.test.ts`、`tests\pl-mode-selftest\assist.test.ts`、`tests\dm-cli-selftest\dm-cli.test.ts`、`tests\cli-extended-selftest\extended-cli.test.ts`、`tests\native-combat-selftest\native-combat.test.ts`、`tests\dm-session-selftest\session.test.cjs` + `run-tests.ps1`（PS1 AST / 浏览器 JS async / CLI 启动 / `skills/` 零旧脚本 / 文档防腐 / 术语表哈希一致守卫）。全部 100% 原生 CDP，不联网、不开浏览器、不写真实世界。 |
 | `release\*.zip`、`.fvtt-assistant.json`、`.fvtt-assistant\` | 产物与运行状态 | **不入库**（`.gitignore`）；绝不提交真实服务器地址、凭据或对局记录。 |
@@ -25,10 +25,10 @@
 
 ## 2. 本机开发环境约定（作者机）
 
-- **唯一源码库**：`D:\FvttAssistant`
-- **全局 PATH 垫片**：`%APPDATA%\npm\fvtt.cmd`、`fvtt-dm.cmd`、`fvtt-pl.cmd` 已通过 `-LinkCli` 直接指向 `D:\FvttAssistant\cli\bin\fvtt*.ts`，改 `cli/` 立即生效，无重复副本漂移。
-- **跑团工作区 Skill 目录**：`D:\DND\5E\.agents\skills\`（仅保留 4 个精简 `fvtt-*`；全局 `~/.claude/skills` 与 `~/.codex/skills` 不再放重复 `fvtt-*/arcane*` 副本）。
-- **专用 Chrome Profile**：`C:\Users\nicho\.fvtt-assistant\chrome-profile`（DM）与 `chrome-profile-pl`（PL），清理时绝不触碰。
+- **唯一源码库**：`<repo>`（仓库根目录）
+- **全局 PATH 垫片**：`%APPDATA%\npm\fvtt.cmd`、`fvtt-dm.cmd`、`fvtt-pl.cmd` 已通过 `-LinkCli` 直接指向 `<repo>\cli\bin\fvtt*.ts`，改 `cli/` 立即生效，无重复副本漂移。
+- **跑团工作区 Skill 目录**：`<workspace>\.agents\skills\`（仅保留 4 个精简 `fvtt-*`；全局 `~/.claude/skills` 与 `~/.codex/skills` 不再放重复 `fvtt-*/arcane*` 副本）。
+- **专用 Chrome Profile**：`~/.fvtt-assistant/chrome-profile`（DM）与 `chrome-profile-pl`（PL），清理时绝不触碰。
 
 ---
 
@@ -51,7 +51,7 @@ pwsh -NoProfile -File build.ps1 -CheckOnly
 
 # 发布（本机若需自动同步本地 skills 目录，传 -InstallSkillsDir 或设环境变量 FVTT_INSTALL_SKILLS_DIR）
 pwsh -NoProfile -File release.ps1 -DryRun
-pwsh -NoProfile -File release.ps1 -InstallSkillsDir D:\DND\5E\.agents\skills -LinkCli
+pwsh -NoProfile -File release.ps1 -InstallSkillsDir <workspace>\.agents\skills -LinkCli
 ```
 
 ---

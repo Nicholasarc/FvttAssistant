@@ -8,6 +8,7 @@
 
 ### 当前进度
 - v1.2.0 已发布（完成工程评审全量缺陷整改、PL 自卡维护与可见 Item 合集导入放开、以及 `9334` 非 GM 玩家真机复核）。
+- 跨平台与合规加固：修复 POSIX 下 `fvtt check` Pillow 探测多余引号误报并统一 `FVTT_PYTHON` / `python3` / `python` 解释器探测（[cli/src/core/python.ts](cli/src/core/python.ts)）；PL 状态文件与 DM 本地账本镜像改为同目录临时文件 + `renameSync` 原子写；补齐 MIT [LICENSE](LICENSE) 并纳入发版构建；清理文档中的个人本机绝对路径，更新 [PHILOSOPHY.md](PHILOSOPHY.md)（移除已否决的构筑辅助方向、补充权限与契约边界）。
 
 ### 已知问题 / 待改进
 1. **PL 战斗内实弹复核待下次实战补测**：`9334` 独立非 GM 玩家窗口已完成 `fvtt check`、防超游脱敏、自卡编辑/合集导入、`bind` 画像与 `assist` 面板真机验证；待玩家棋子入战并轮到回合时补跑一次 `recommend` → `execute --confirm` 实弹闭环。

@@ -1,9 +1,9 @@
-import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { parseArgs } from 'node:util';
 import { CdpSession, type CdpTargetInfo } from './cdp.ts';
 import { findConfigPath, parseFvttMode, resolveCdpPort, type FvttConfig, type FvttMode, type RawFvttConfig } from './config.ts';
 import { CliError, extractErrorMessage, isCliError } from './errors.ts';
+import { probePillow } from './python.ts';
 
 export type CheckStatus = 'PASS' | 'WARN' | 'FAIL' | 'SKIP' | 'INFO';
 
@@ -60,23 +60,6 @@ function isLoginPage(tab: CdpTargetInfo): boolean {
 function isGamePage(tab: CdpTargetInfo): boolean {
   const url = String(tab.url || '').toLowerCase();
   return /\/game(\/|$|\?)/.test(url);
-}
-
-function probeCommandVersion(cmd: string, args: string[]): { ok: boolean; output: string } {
-  try {
-    const res =
-      process.platform === 'win32'
-        ? spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `${cmd} ${args.join(' ')}`], {
-            encoding: 'utf8',
-            timeout: 8000,
-            windowsHide: true
-          })
-        : spawnSync(cmd, args, { encoding: 'utf8', timeout: 8000, windowsHide: true });
-    const out = `${res.stdout || ''}${res.stderr || ''}`.trim();
-    return { ok: res.status === 0, output: out };
-  } catch (err) {
-    return { ok: false, output: err instanceof Error ? err.message : String(err) };
-  }
 }
 
 interface NativeWorldProbe {
@@ -159,9 +142,9 @@ export async function runCheck(opts: CheckOptions = {}): Promise<CheckReport> {
   }
 
   // 4) Optional: Python Pillow
-  const pilProbe = probeCommandVersion('python', ['-c', '"import PIL; print(PIL.__version__)"']);
-  if (pilProbe.ok && /^\d+/.test(pilProbe.output)) {
-    add('Pillow', 'PASS', `可选：Python Pillow ${shortText(pilProbe.output, 40)}（token 裁切与网格预览可用）`);
+  const pilProbe = probePillow();
+  if (pilProbe.ok && pilProbe.version) {
+    add('Pillow', 'PASS', `可选：Python Pillow ${shortText(pilProbe.version, 40)}（${pilProbe.python}；token 裁切与网格预览可用）`);
   } else {
     add('Pillow', 'INFO', '可选：未检测到 Python Pillow（做 token 裁切/网格预览时需要：pip install pillow）；不影响接入。');
   }

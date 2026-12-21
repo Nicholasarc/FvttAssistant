@@ -11,9 +11,9 @@
 | 顶层 `fvtt-*` Skill 数量 | 14 个 | **4 个**（`fvtt-onboarding`、`fvtt-dm`、`fvtt-pl`、`fvtt-actor`） |
 | `SKILL.md` 正文总字符 | 106,813 字符 | **9,556 字符**（降重 **91.1%**） |
 | `skills/` 内遗留脚本 | 32 个 `.ps1` + 21 个 `.js/.mjs/.py` | **0 个**（全部收敛至 `cli/`，测试含零遗留守卫） |
-| 全局重复 Skill 副本 | `~/.claude/skills` 21 个、`~/.codex/skills` 21 个 | **0 个**（已备份至 `C:\Users\nicho\.fvtt-assistant\backup\cleanup-20261220\`） |
-| 跑团工作区 `D:\DND\5E\.agents\skills` | 21 个（14 `fvtt-*` + 7 `arcane-*`） | **4 个**精简 `fvtt-*`（0 上游 `arcane-*`） |
-| CLI 副本与全局垫片 | `D:\DND\5E\.agents\fvtt-cli` 重复副本 | 已移除重复副本；`%APPDATA%\npm\fvtt*.cmd` 直指 `D:\FvttAssistant\cli\bin\fvtt*.ts` |
+| 全局重复 Skill 副本 | `~/.claude/skills` 21 个、`~/.codex/skills` 21 个 | **0 个**（已备份至 `~/.fvtt-assistant/backup/cleanup-20261220/`） |
+| 跑团工作区 `<workspace>\.agents\skills` | 21 个（14 `fvtt-*` + 7 `arcane-*`） | **4 个**精简 `fvtt-*`（0 上游 `arcane-*`） |
+| CLI 副本与全局垫片 | `<workspace>\.agents\fvtt-cli` 重复副本 | 已移除重复副本；`%APPDATA%\npm\fvtt*.cmd` 直指 `<repo>\cli\bin\fvtt*.ts` |
 
 ---
 
@@ -31,5 +31,5 @@
 
 ## 3. 安全保留项核实
 
-- `C:\Users\nicho\.fvtt-assistant\chrome-profile` 与 `chrome-profile-pl`：完整保留，未触碰。
-- 备份目录：`C:\Users\nicho\.fvtt-assistant\backup\cleanup-20261220\`（含清理前全部全局与工作区 Skill 及 `fvtt-cli` 副本，确认无误后可随时自行删除）。
+- `~/.fvtt-assistant/chrome-profile` 与 `chrome-profile-pl`：完整保留，未触碰。
+- 备份目录：`~/.fvtt-assistant/backup/cleanup-20261220/`（含清理前全部全局与工作区 Skill 及 `fvtt-cli` 副本，确认无误后可随时自行删除）。

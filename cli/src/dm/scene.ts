@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { CdpSession } from '../core/cdp.ts';
 import { CliError } from '../core/errors.ts';
+import { resolvePythonExecutable } from '../core/python.ts';
 import { loadDmConfig, parseFloatArg } from './guards.ts';
 import { runDmSnippet } from './snippets.ts';
 
@@ -129,7 +130,7 @@ export async function runSceneCommand(argv: string[]): Promise<number> {
       printHelp();
       return 0;
     }
-    const pyExe = process.env.FVTT_PYTHON || 'python';
+    const pyExe = resolvePythonExecutable();
     const res = spawnSync(pyExe, [GRID_PREVIEW_PY, ...rest], { stdio: 'inherit', windowsHide: true });
     if (res.error) {
       throw new CliError('GRID_PREVIEW_EXEC_ERROR', `调用 Python grid-preview 失败: ${res.error.message}`);
